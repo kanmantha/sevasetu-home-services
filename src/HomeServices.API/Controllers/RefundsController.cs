@@ -44,7 +44,7 @@ public class RefundsController : ControllerBase
         booking.Payment.Status = req.Amount >= remaining ? PaymentStatus.Refunded : PaymentStatus.PartiallyRefunded;
         var from = booking.Status;
         booking.Status = req.Amount >= remaining ? BookingStatus.Refunded : BookingStatus.RefundPending;
-        booking.StatusHistory.Add(new BookingStatusHistory
+        _db.BookingStatusHistories.Add(new BookingStatusHistory
         {
             BookingId = booking.Id, FromStatus = from, ToStatus = booking.Status,
             Notes = $"Refund of ₹{req.Amount}: {req.Reason}", ChangedAtUtc = DateTime.UtcNow

@@ -106,7 +106,7 @@ public class BookingsController : ControllerBase
         var from = b.Status;
         b.Status = BookingStatus.Cancelled;
         b.CancellationReason = req.Notes;
-        b.StatusHistory.Add(new BookingStatusHistory { BookingId = b.Id, FromStatus = from, ToStatus = BookingStatus.Cancelled, Notes = req.Notes, ChangedByUserId = userId, ChangedAtUtc = DateTime.UtcNow });
+        _db.BookingStatusHistories.Add(new BookingStatusHistory { BookingId = b.Id, FromStatus = from, ToStatus = BookingStatus.Cancelled, Notes = req.Notes, ChangedByUserId = userId, ChangedAtUtc = DateTime.UtcNow });
         await _db.SaveChangesAsync();
         await _notifications.NotifyUserAsync(b.CustomerUserId, "Booking cancelled", $"Booking {b.BookingNumber} was cancelled.", "Booking", "Booking", b.Id);
         return Ok(ApiResponse<object>.Ok(new { cancelled = true }, "Booking cancelled."));
@@ -132,7 +132,7 @@ public class BookingsController : ControllerBase
 
         var from = b.Status;
         b.Status = to;
-        b.StatusHistory.Add(new BookingStatusHistory { BookingId = b.Id, FromStatus = from, ToStatus = to, Notes = req.Notes, ChangedByUserId = userId, ChangedAtUtc = DateTime.UtcNow });
+        _db.BookingStatusHistories.Add(new BookingStatusHistory { BookingId = b.Id, FromStatus = from, ToStatus = to, Notes = req.Notes, ChangedByUserId = userId, ChangedAtUtc = DateTime.UtcNow });
         await _db.SaveChangesAsync();
         await _notifications.NotifyUserAsync(b.CustomerUserId, "Booking update", $"Booking {b.BookingNumber} is now {to}.", "Booking", "Booking", b.Id);
         return Ok(ApiResponse<object>.Ok(new { status = b.Status.ToString() }, "Status updated."));

@@ -73,7 +73,7 @@ public class AdminController : ControllerBase
         _db.BookingAssignments.Add(new BookingAssignment { BookingId = bookingId, ProfessionalProfileId = pro.Id, IsActive = true, AssignedAtUtc = DateTime.UtcNow });
         var from = booking.Status;
         booking.Status = BookingStatus.ProfessionalAssigned;
-        booking.StatusHistory.Add(new BookingStatusHistory { BookingId = bookingId, FromStatus = from, ToStatus = BookingStatus.ProfessionalAssigned, Notes = "Assigned by admin", ChangedAtUtc = DateTime.UtcNow });
+        _db.BookingStatusHistories.Add(new BookingStatusHistory { BookingId = bookingId, FromStatus = from, ToStatus = BookingStatus.ProfessionalAssigned, Notes = "Assigned by admin", ChangedAtUtc = DateTime.UtcNow });
         await _db.SaveChangesAsync();
         await _notifications.NotifyUserAsync(pro.UserId, "New job assigned", $"Booking {booking.BookingNumber} on {booking.ScheduledDate:dd MMM} at {booking.ScheduledStartTime:HH:mm} has been assigned to you.", "Job", "Booking", bookingId);
         await _notifications.NotifyUserAsync(booking.CustomerUserId, "Professional assigned", $"A professional has been assigned to booking {booking.BookingNumber}.", "Booking", "Booking", bookingId);

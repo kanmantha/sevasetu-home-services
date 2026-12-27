@@ -42,7 +42,7 @@
       - key: ASPNETCORE_URLS
         value: http://+:8080
       - key: Api__BaseUrl
-        value: https://sevasetu-api.onrender.com
+        value: https://sevasetu-api-8iob.onrender.com
 
 databases:
   - name: sevasetu-db
