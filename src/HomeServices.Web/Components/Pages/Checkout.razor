@@ -1,0 +1,317 @@
+@page "/checkout"
+@inject ApiClient Api
+@inject SessionState Session
+@inject ISnackbar Snackbar
+@inject NavigationManager Nav
+
+<PageTitle>Checkout — SevaSetu</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="py-8">
+    <MudText Typo="Typo.h3" Class="mb-1"><b>Complete your booking</b></MudText>
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-6">Confirm address, slot and payment preference</MudText>
+
+    @if (!Session.IsAuthenticated)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mb-4">
+            Please <MudLink Href="/login">log in</MudLink> to save your address and complete the booking. Your cart is preserved.
+        </MudAlert>
+    }
+
+    @if (Session.Cart.Count == 0)
+    {
+        <MudAlert Severity="Severity.Info">Your cart is empty. <MudLink Href="/services">Browse services</MudLink></MudAlert>
+    }
+    else
+    {
+        <MudGrid Spacing="4">
+            <MudItem xs="12" md="8">
+                @* Step 1: Services *@
+                <MudPaper Class="pa-5 mb-4" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:16px;">
+                    <MudText Typo="Typo.h6" Class="mb-3"><b>1. Selected services</b></MudText>
+                    @foreach (var s in Session.Cart)
+                    {
+                        <div class="d-flex align-center justify-space-between py-2" style="border-bottom:1px solid #F1EFFA;">
+                            <div>
+                                <MudText Typo="Typo.body1"><b>@s.Name</b></MudText>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">@s.CategoryName · @s.DurationMinutes min</MudText>
+                            </div>
+                            <div class="d-flex align-center gap-3">
+                                <MudText Style="font-weight:700;">₹@s.BasePrice.ToString("0.00")</MudText>
+                                <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline" Size="Size.Small" Color="Color.Error"
+                                               OnClick="@(() => Remove(s))" aria-label="Remove" />
+                            </div>
+                        </div>
+                    }
+                </MudPaper>
+
+                @* Step 2: Address *@
+                <MudPaper Class="pa-5 mb-4" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:16px;">
+                    <div class="d-flex align-center justify-space-between mb-3">
+                        <MudText Typo="Typo.h6"><b>2. Service address</b></MudText>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" OnClick="@(() => showAddress = !showAddress)">
+                            @(showAddress ? "Cancel" : "+ Add new address")
+                        </MudButton>
+                    </div>
+                    @if (addresses.Count == 0 && !showAddress)
+                    {
+                        <MudAlert Severity="Severity.Info">No saved address yet. Add one to continue.</MudAlert>
+                        <MudButton Class="mt-3" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => showAddress = true)">Add address</MudButton>
+                    }
+                    @foreach (var a in addresses)
+                    {
+                        <MudPaper Class="pa-3 mb-2" Elevation="0" Style="@AddrStyle(a)"
+                                  @onclick="@(() => addressId = a.Id)">
+                            <div class="d-flex align-center gap-2">
+                                <MudIcon Icon="@(addressId == a.Id ? Icons.Material.Filled.RadioButtonChecked : Icons.Material.Filled.RadioButtonUnchecked)"
+                                         Color="@(addressId == a.Id ? Color.Primary : Color.Default)" />
+                                <div>
+                                    <MudText Typo="Typo.body2"><b>@a.Label</b> @(a.IsDefault ? "<span class='pill ml-2'>Default</span>" : "")</MudText>
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary">@a.Line1, @a.LocalityName, @a.CityName @a.Pincode</MudText>
+                                </div>
+                            </div>
+                        </MudPaper>
+                    }
+                    @if (showAddress)
+                    {
+                        <div class="mt-3 pa-4 summary-box">
+                            <MudGrid Spacing="2">
+                                <MudItem xs="12" sm="6"><MudTextField T="string" @bind-Value="newAddress.Label" Label="Label (Home / Office)" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                                <MudItem xs="12" sm="6"><MudTextField T="string" @bind-Value="newAddress.Pincode" Label="Pincode (6 digits)" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                                <MudItem xs="12"><MudTextField T="string" @bind-Value="newAddress.Line1" Label="Flat / House No, Street" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                                <MudItem xs="12" sm="6">
+                                    <MudSelect T="Guid" @bind-Value="newAddress.CityId" Label="City" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                        @foreach (var c in cities)
+                                        {
+                                            <MudSelectItem T="Guid" Value="@c.Id">@c.Name</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                </MudItem>
+                                <MudItem xs="12" sm="6">
+                                    <MudSelect T="Guid?" @bind-Value="newAddress.LocalityId" Label="Locality" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                        <MudSelectItem T="Guid?" Value="@((Guid?)null)">-- Select --</MudSelectItem>
+                                        @foreach (var l in localities)
+                                        {
+                                            <MudSelectItem T="Guid?" Value="@((Guid?)l.Id)">@l.Name (@l.Pincode)</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                </MudItem>
+                                <MudItem xs="12"><MudCheckBox T="bool" @bind-Value="newAddress.IsDefault" Label="Set as default address" /></MudItem>
+                                <MudItem xs="12"><MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAddress">Save address</MudButton></MudItem>
+                            </MudGrid>
+                        </div>
+                    }
+                </MudPaper>
+
+                @* Step 3: Slot *@
+                <MudPaper Class="pa-5 mb-4" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:16px;">
+                    <MudText Typo="Typo.h6" Class="mb-3"><b>3. Choose date &amp; time</b></MudText>
+                    <MudGrid Spacing="3">
+                        <MudItem xs="12" sm="6">
+                            <MudDatePicker @bind-Date="selectedDate" Label="Service date" MinDate="DateTime.Today"
+                                           Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        </MudItem>
+                        <MudItem xs="12" sm="6">
+                            <MudSelect T="TimeOnly" @bind-Value="selectedStart" Label="Time slot" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                @foreach (var slot in Slots)
+                                {
+                                    <MudSelectItem T="TimeOnly" Value="@slot">@slot.ToString("hh:mm tt")</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudItem>
+                    </MudGrid>
+                    <MudTextField T="string" @bind-Value="customerNotes" Label="Notes for the professional (optional)" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" />
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Secondary" Class="mt-3" OnClick="CheckAvailability">Check professional availability</MudButton>
+                    @if (availabilityChecked)
+                    {
+                        <MudAlert Severity="@(availableCount > 0 ? Severity.Success : Severity.Warning)" Class="mt-3">
+                            @(availableCount > 0
+                                ? $"{availableCount} verified professional(s) available in this area for the selected slot."
+                                : "No professional is currently scheduled in this area for this slot. You can still request a booking and our ops team will assign one.")
+                        </MudAlert>
+                    }
+                </MudPaper>
+
+                @* Step 4: Payment *@
+                <MudPaper Class="pa-5" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:16px;">
+                    <MudText Typo="Typo.h6" Class="mb-3"><b>4. Payment method</b></MudText>
+                    <MudRadioGroup T="string" @bind-Value="paymentMethod">
+                        <MudRadio T="string" Value="@("Cash")" Color="Color.Primary">Pay at doorstep (Cash / UPI)</MudRadio>
+                        <MudRadio T="string" Value="@("Upi")" Color="Color.Primary">Pay online — UPI (Razorpay test mode)</MudRadio>
+                        <MudRadio T="string" Value="@("Card")" Color="Color.Primary">Pay online — Card (Razorpay test mode)</MudRadio>
+                    </MudRadioGroup>
+                    @if (paymentMethod != "Cash")
+                    {
+                        <MudAlert Severity="Severity.Info" Class="mt-3" Dense="true">
+                            Test checkout: no real money is charged. Order is created via the mock-safe gateway and verified with a test signature.
+                        </MudAlert>
+                    }
+                </MudPaper>
+            </MudItem>
+
+            <MudItem xs="12" md="4">
+                <div class="summary-box pa-5 sticky" style="top:90px;">
+                    <MudText Typo="Typo.h6" Class="mb-3"><b>Price summary</b></MudText>
+                    <div class="d-flex justify-space-between mb-2"><MudText Typo="Typo.body2">Subtotal</MudText><MudText Typo="Typo.body2">₹@SubTotal.ToString("0.00")</MudText></div>
+                    <div class="d-flex justify-space-between mb-2"><MudText Typo="Typo.body2">Est. GST (18%)</MudText><MudText Typo="Typo.body2">₹@EstimatedTax.ToString("0.00")</MudText></div>
+                    @if (discount > 0)
+                    {
+                        <div class="d-flex justify-space-between mb-2" style="color:#14876D;"><MudText Typo="Typo.body2">Coupon @couponCode</MudText><MudText Typo="Typo.body2">- ₹@discount.ToString("0.00")</MudText></div>
+                    }
+                    <MudDivider Class="my-3" />
+                    <div class="d-flex justify-space-between mb-4"><MudText Typo="Typo.subtitle1"><b>Total</b></MudText><MudText Typo="Typo.h6" Style="color:#5B3DF5;"><b>₹@EstimatedTotal.ToString("0.00")</b></MudText></div>
+
+                    <MudTextField T="string" @bind-Value="couponCode" Placeholder="Coupon code (e.g. WELCOME50)" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" FullWidth="true" Class="mt-2 mb-4" OnClick="ApplyCoupon">Apply coupon</MudButton>
+
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Size="Size.Large"
+                               Disabled="busy || !Session.IsAuthenticated || addressId == null"
+                               OnClick="PlaceBooking">@(busy ? "Processing…" : "Confirm booking")</MudButton>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-3">
+                        No advance payment required for doorstep payment. Final tax computed by the server from the service configuration.
+                    </MudText>
+                </div>
+            </MudItem>
+        </MudGrid>
+    }
+</MudContainer>
+
+@code {
+    private List<CityDto> cities = new();
+    private List<LocalityDto> localities = new();
+    private List<AddressDto> addresses = new();
+    private Guid? addressId;
+    private DateTime? selectedDate = DateTime.Today;
+    private TimeOnly selectedStart = new(10, 0);
+    private string? customerNotes;
+    private string paymentMethod = "Cash";
+    private string? couponCode;
+    private decimal discount;
+    private bool busy;
+    private bool showAddress;
+    private bool availabilityChecked;
+    private int availableCount;
+    private UpsertAddressRequest newAddress = new("", "", "", "", Guid.Empty, null, "", null, null, true);
+
+    private static readonly List<TimeOnly> Slots = new()
+    {
+        new(8, 0), new(9, 0), new(10, 0), new(11, 0), new(12, 0),
+        new(13, 0), new(14, 0), new(15, 0), new(16, 0), new(17, 0), new(18, 0)
+    };
+
+    private decimal SubTotal => Session.Cart.Sum(x => x.BasePrice);
+    private decimal EstimatedTax => Math.Round(SubTotal * 0.18m, 2);
+    private decimal EstimatedTotal => Math.Max(0, SubTotal + EstimatedTax - discount);
+    private string AddrStyle(AddressDto a) =>
+        $"border:1px solid {(a.Id == addressId ? "#5B3DF5" : "#ECEAF7")};background:{(a.Id == addressId ? "#F7F5FF" : "#fff")};border-radius:12px;cursor:pointer;";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var c = await Api.Cities();
+        cities = c.Data ?? new();
+        if (Session.SelectedCity != null) await LoadLocalities(Session.SelectedCity.Id);
+        else if (cities.Count > 0) await LoadLocalities(cities[0].Id);
+        if (Session.IsAuthenticated) await LoadAddresses();
+    }
+
+    private async Task LoadLocalities(Guid cityId)
+    {
+        var r = await Api.Localities(cityId);
+        localities = r.Data ?? new();
+    }
+
+    private async Task LoadAddresses()
+    {
+        var r = await Api.Addresses();
+        addresses = r.Data ?? new();
+        if (addressId == null) addressId = addresses.FirstOrDefault(a => a.IsDefault)?.Id ?? addresses.FirstOrDefault()?.Id;
+    }
+
+    private async Task SaveAddress()
+    {
+        var req = newAddress with { CityId = newAddress.CityId == Guid.Empty ? cities.First().Id : newAddress.CityId };
+        var r = await Api.SaveAddress(req);
+        if (!r.Success) { Snackbar.Add(r.Message ?? "Could not save address", Severity.Error); return; }
+        showAddress = false;
+        newAddress = new("", "", "", "", req.CityId, null, "", null, null, false);
+        await LoadAddresses();
+        Snackbar.Add("Address saved", Severity.Success);
+    }
+
+    private void Remove(ServiceDto s)
+    {
+        Session.Cart.Remove(s);
+        Session.Notify();
+    }
+
+    private async Task ApplyCoupon()
+    {
+        if (string.IsNullOrWhiteSpace(couponCode)) { discount = 0; return; }
+        var cityId = addresses.FirstOrDefault(a => a.Id == addressId)?.CityId ?? Session.SelectedCity?.Id;
+        var r = await Api.ValidateCoupon(couponCode, SubTotal, cityId);
+        if (r.Success && r.Data != null && r.Data.IsValid)
+        {
+            discount = r.Data.DiscountAmount;
+            Snackbar.Add($"Coupon applied: -₹{discount:0.00}", Severity.Success);
+        }
+        else
+        {
+            discount = 0;
+            Snackbar.Add(r.Data?.Message ?? r.Message ?? "Invalid coupon", Severity.Error);
+        }
+    }
+
+    private async Task CheckAvailability()
+    {
+        var addr = addresses.FirstOrDefault(a => a.Id == addressId);
+        var city = addr?.CityId ?? Session.SelectedCity?.Id;
+        if (city == null || selectedDate == null) return;
+        var r = await Api.AvailablePros(city.Value, addr?.LocalityId, Session.Cart[0].Id,
+            DateOnly.FromDateTime(selectedDate.Value), selectedStart);
+        availabilityChecked = true;
+        if (r.Success && r.Data.ValueKind == JsonValueKind.Object &&
+            r.Data.TryGetProperty("availableCount", out var c))
+            availableCount = c.GetInt32();
+        else availableCount = 0;
+    }
+
+    private async Task PlaceBooking()
+    {
+        if (addressId == null || selectedDate == null) { Snackbar.Add("Select an address and time slot", Severity.Warning); return; }
+        busy = true;
+        var req = new CreateBookingRequest(
+            addressId.Value, DateOnly.FromDateTime(selectedDate.Value), selectedStart, false,
+            customerNotes, string.IsNullOrWhiteSpace(couponCode) ? null : couponCode.ToUpperInvariant(),
+            Session.Cart.Select(s => new BookingItemRequest(s.Id, null, 1)).ToList(),
+            paymentMethod);
+        var created = await Api.CreateBooking(req);
+        if (!created.Success || created.Data == null)
+        {
+            busy = false;
+            Snackbar.Add(created.Message ?? "Booking failed", Severity.Error);
+            return;
+        }
+
+        var booking = created.Data;
+        if (paymentMethod != "Cash")
+        {
+            var orderRes = await Api.CreateOrder(booking.Id);
+            if (!orderRes.Success ||
+                !orderRes.Data.TryGetProperty("orderId", out var orderEl))
+            {
+                busy = false;
+                Snackbar.Add($"Booking {booking.BookingNumber} created but payment order failed. Pay from My Bookings.", Severity.Warning);
+                Nav.NavigateTo("/bookings");
+                return;
+            }
+            var orderId = orderEl.GetString()!;
+            var verify = await Api.VerifyPayment(booking.Id, new { orderId, paymentId = "pay_test_" + Guid.NewGuid().ToString("N")[..12], signature = "dev_signature" });
+            Snackbar.Add(verify.Success ? "Payment verified & booking confirmed!" : "Booking created; payment verification pending.", verify.Success ? Severity.Success : Severity.Warning);
+        }
+        else Snackbar.Add($"Booking {booking.BookingNumber} created!", Severity.Success);
+
+        Session.Cart.Clear();
+        Session.Notify();
+        busy = false;
+        Nav.NavigateTo($"/bookings/{booking.Id}");
+    }
+}

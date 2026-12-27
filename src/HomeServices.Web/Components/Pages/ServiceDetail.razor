@@ -1,0 +1,91 @@
+@page "/services/{Slug}"
+@inject ApiClient Api
+@inject SessionState Session
+@inject ISnackbar Snackbar
+
+<PageTitle>@(detail?.Service.Name ?? "Service") — SevaSetu</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Medium" Class="py-8">
+    @if (loading)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+    }
+    else if (detail == null)
+    {
+        <MudAlert Severity="Severity.Warning">Service not found. <MudLink Href="/services">Browse all services</MudLink></MudAlert>
+    }
+    else
+    {
+        <MudBreadcrumbs Items="@(new List<BreadcrumbItem> { new("Home", href: "/"), new("Services", href: "/services"), new(detail.Service.Name, href: null, disabled: true) })" Class="mb-4" />
+        <MudGrid Spacing="4">
+            <MudItem xs="12" md="7">
+                <div class="service-thumb" style="height:220px;border-radius:20px;font-size:5rem;">🏠</div>
+                <MudText Typo="Typo.h3" Class="mt-5 mb-2"><b>@detail.Service.Name</b></MudText>
+                <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">@detail.Service.CategoryName</MudChip>
+                <MudText Typo="Typo.body1" Class="mt-4">@detail.Service.Description</MudText>
+                @if (detail.Packages.Count > 0)
+                {
+                    <MudText Typo="Typo.h6" Class="mt-6 mb-3"><b>Choose a package</b></MudText>
+                    @foreach (var p in detail.Packages)
+                    {
+                        <MudPaper Class="pa-4 mb-3" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:14px;cursor:pointer;"
+                                  @onclick="@(() => selectedPackage = p)">
+                            <div class="d-flex align-center justify-space-between">
+                                <div>
+                                    <MudText Typo="Typo.subtitle1"><b>@p.Name</b></MudText>
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary">@p.Description · @p.DurationMinutes min</MudText>
+                                </div>
+                                <MudText Style="color:#5B3DF5;font-weight:700;">₹@p.Price.ToString("0")</MudText>
+                            </div>
+                        </MudPaper>
+                    }
+                }
+            </MudItem>
+            <MudItem xs="12" md="5">
+                <div class="summary-box pa-5 sticky" style="top:90px;">
+                    <MudText Typo="Typo.h5" Class="mb-1"><b>@(selectedPackage?.Name ?? detail.Service.Name)</b></MudText>
+                    <MudText Typo="Typo.h4" Style="color:#5B3DF5;font-weight:800;">₹@(selectedPackage?.Price ?? detail.Service.BasePrice).ToString("0.00")</MudText>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">@(selectedPackage?.DurationMinutes ?? detail.Service.DurationMinutes) minutes · GST calculated at checkout</MudText>
+                    <MudDivider Class="my-4" />
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Size="Size.Large"
+                               OnClick="Add">Add to cart</MudButton>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" FullWidth="true" Class="mt-3" Href="/checkout">Go to checkout</MudButton>
+                    <MudDivider Class="my-4" />
+                    @foreach (var perk in new[] { "Verified & background-checked professionals", "Transparent upfront pricing", "Easy reschedule & cancellation", "Safe online or pay-at-door options" })
+                    {
+                        <div class="d-flex align-center gap-2 mb-2">
+                            <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" Color="Color.Secondary" />
+                            <MudText Typo="Typo.caption">@perk</MudText>
+                        </div>
+                    }
+                </div>
+            </MudItem>
+        </MudGrid>
+    }
+</MudContainer>
+
+@code {
+    [Parameter] public string Slug { get; set; } = "";
+    private ServiceDetailDto? detail;
+    private ServicePackageDto? selectedPackage;
+    private bool loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var r = await Api.ServiceDetail(Slug);
+        detail = r.Data;
+        loading = false;
+    }
+
+    private void Add()
+    {
+        if (detail == null) return;
+        var s = detail.Service;
+        if (selectedPackage != null) s = s with { BasePrice = selectedPackage.Price, DurationMinutes = selectedPackage.DurationMinutes };
+        var existing = Session.Cart.FirstOrDefault(x => x.Id == s.Id);
+        if (existing != null) Session.Cart[Session.Cart.IndexOf(existing)] = s;
+        else Session.Cart.Add(s);
+        Session.Notify();
+        Snackbar.Add($"{s.Name} added to cart", Severity.Success);
+    }
+}

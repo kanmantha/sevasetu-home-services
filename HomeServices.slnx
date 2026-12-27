@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/HomeServices.API/HomeServices.API.csproj" />
+    <Project Path="src/HomeServices.Application/HomeServices.Application.csproj" />
+    <Project Path="src/HomeServices.Domain/HomeServices.Domain.csproj" />
+    <Project Path="src/HomeServices.Infrastructure/HomeServices.Infrastructure.csproj" />
+    <Project Path="src/HomeServices.Shared/HomeServices.Shared.csproj" />
+    <Project Path="src/HomeServices.Web/HomeServices.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/HomeServices.IntegrationTests/HomeServices.IntegrationTests.csproj" />
+    <Project Path="tests/HomeServices.UnitTests/HomeServices.UnitTests.csproj" />
+  </Folder>
+</Solution>

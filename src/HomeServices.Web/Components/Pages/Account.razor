@@ -1,0 +1,135 @@
+@page "/account"
+@inject ApiClient Api
+@inject SessionState Session
+@inject ISnackbar Snackbar
+
+<PageTitle>My account — SevaSetu</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Medium" Class="py-8">
+    <MudText Typo="Typo.h3" Class="mb-6"><b>My account</b></MudText>
+
+    @if (!Session.IsAuthenticated)
+    {
+        <MudAlert Severity="Severity.Info">Please <MudLink Href="/login">log in</MudLink> to manage your profile and addresses.</MudAlert>
+    }
+    else
+    {
+        <MudPaper Class="pa-5 mb-5" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:16px;">
+            <MudText Typo="Typo.h6" Class="mb-4"><b>Profile</b></MudText>
+            <MudGrid Spacing="3">
+                <MudItem xs="12" sm="6"><MudTextField T="string" @bind-Value="fullName" Label="Full name" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                <MudItem xs="12" sm="6"><MudTextField T="string" @bind-Value="email" Label="Email" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="Guid?" @bind-Value="cityId" Label="Home city" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                        @foreach (var c in cities)
+                        {
+                            <MudSelectItem T="Guid?" Value="@((Guid?)c.Id)">@c.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6" Class="d-flex align-end"><MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveProfile">Save profile</MudButton></MudItem>
+            </MudGrid>
+        </MudPaper>
+
+        <MudPaper Class="pa-5" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:16px;">
+            <div class="d-flex align-center justify-space-between mb-4">
+                <MudText Typo="Typo.h6"><b>Saved addresses</b></MudText>
+                <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => editing = true)">+ Add address</MudButton>
+            </div>
+            @foreach (var a in addresses)
+            {
+                <MudPaper Class="pa-3 mb-2" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:12px;">
+                    <div class="d-flex justify-space-between align-start">
+                        <div>
+                            <MudText Typo="Typo.body2"><b>@a.Label</b> @(a.IsDefault ? "<span class='pill ml-2'>Default</span>" : "")</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">@a.Line1, @(a.LocalityName ?? "") @a.CityName @a.Pincode</MudText>
+                        </div>
+                        <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline" Size="Size.Small" Color="Color.Error" OnClick="@(() => Delete(a))" />
+                    </div>
+                </MudPaper>
+            }
+            @if (editing)
+            {
+                <div class="pa-4 mt-3 summary-box">
+                    <MudGrid Spacing="2">
+                        <MudItem xs="12" sm="6"><MudTextField T="string" @bind-Value="addr.Label" Label="Label" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                        <MudItem xs="12" sm="6"><MudTextField T="string" @bind-Value="addr.Pincode" Label="Pincode" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                        <MudItem xs="12"><MudTextField T="string" @bind-Value="addr.Line1" Label="House / Street" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                        <MudItem xs="12" sm="6">
+                            <MudSelect T="Guid" @bind-Value="addr.CityId" Label="City" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                @foreach (var c in cities) { <MudSelectItem T="Guid" Value="@c.Id">@c.Name</MudSelectItem> }
+                            </MudSelect>
+                        </MudItem>
+                        <MudItem xs="12" sm="6">
+                            <MudSelect T="Guid?" @bind-Value="addr.LocalityId" Label="Locality" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                <MudSelectItem T="Guid?" Value="@((Guid?)null)">-- Select --</MudSelectItem>
+                                @foreach (var l in localities) { <MudSelectItem T="Guid?" Value="@((Guid?)l.Id)">@l.Name</MudSelectItem> }
+                            </MudSelect>
+                        </MudItem>
+                        <MudItem xs="12"><MudCheckBox T="bool" @bind-Value="addr.IsDefault" Label="Default address" /></MudItem>
+                        <MudItem xs="12" Class="d-flex gap-2">
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAddress">Save</MudButton>
+                            <MudButton Variant="Variant.Text" OnClick="@(() => editing = false)">Cancel</MudButton>
+                        </MudItem>
+                    </MudGrid>
+                </div>
+            }
+        </MudPaper>
+    }
+</MudContainer>
+
+@code {
+    private List<CityDto> cities = new();
+    private List<LocalityDto> localities = new();
+    private List<AddressDto> addresses = new();
+    private string fullName = "", email = "";
+    private Guid? cityId;
+    private bool editing;
+    private UpsertAddressRequest addr = new("", "", "", "", Guid.Empty, null, "", null, null, false);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var c = await Api.Cities();
+        cities = c.Data ?? new();
+        if (Session.IsAuthenticated)
+        {
+            var me = await Api.Me();
+            if (me.Success && me.Data != null)
+            {
+                fullName = me.Data.FullName; email = me.Data.Email ?? ""; cityId = me.Data.CityId;
+                if (cityId.HasValue) await LoadLocalities(cityId.Value);
+            }
+            await LoadAddresses();
+        }
+    }
+
+    private async Task LoadLocalities(Guid id) => localities = (await Api.Localities(id)).Data ?? new();
+    private async Task LoadAddresses() => addresses = (await Api.Addresses()).Data ?? new();
+
+    private async Task SaveProfile()
+    {
+        var r = await Api.UpdateProfile(new UpdateProfileRequest(fullName, email, cityId));
+        Snackbar.Add(r.Success ? "Profile updated" : r.Message ?? "Update failed", r.Success ? Severity.Success : Severity.Error);
+    }
+
+    private async Task SaveAddress()
+    {
+        var req = addr with { CityId = addr.CityId == Guid.Empty ? cities.First().Id : addr.CityId };
+        var r = await Api.SaveAddress(req);
+        if (r.Success)
+        {
+            editing = false;
+            addr = new("", "", "", "", req.CityId, null, "", null, null, false);
+            await LoadAddresses();
+            Snackbar.Add("Address saved", Severity.Success);
+        }
+        else Snackbar.Add(r.Message ?? "Could not save address", Severity.Error);
+    }
+
+    private async Task Delete(AddressDto a)
+    {
+        var r = await Api.DeleteAddress(a.Id);
+        if (r.Success) await LoadAddresses();
+        Snackbar.Add(r.Success ? "Address removed" : r.Message ?? "Could not remove", r.Success ? Severity.Info : Severity.Error);
+    }
+}

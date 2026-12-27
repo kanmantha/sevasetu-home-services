@@ -1,0 +1,140 @@
+@inherits LayoutComponentBase
+@inject ApiClient Api
+@inject SessionState Session
+@inject ISnackbar Snackbar
+@inject NavigationManager Nav
+@implements IDisposable
+
+<MudLayout>
+    <MudAppBar Elevation="0" Dense="false" Fixed="true" Style="border-bottom:1px solid #ECEAF7;background:#fff;">
+        <MudContainer MaxWidth="MaxWidth.Large" Class="d-flex align-center gap-4" Style="height:100%;">
+            <a href="/" class="brand d-flex align-center gap-2" style="text-decoration:none;color:#1B1833;">
+                <span class="brand-mark">S</span>
+                <span class="brand-name">SevaSetu</span>
+            </a>
+
+            <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.LocationOn" OnClick="OpenLocation">
+                @(Session.SelectedLocality != null ? Session.SelectedLocality.Name : Session.SelectedCity?.Name ?? "Select city")
+            </MudButton>
+
+            <MudSpacer />
+            <MudNavLink Href="/services" Match="NavLinkMatch.Prefix" Class="d-none d-sm-flex">Services</MudNavLink>
+            <MudNavLink Href="/bookings" Match="NavLinkMatch.Prefix" Class="d-none d-sm-flex">My Bookings</MudNavLink>
+            <MudNavLink Href="/support" Match="NavLinkMatch.Prefix" Class="d-none d-sm-flex">Support</MudNavLink>
+
+            @if (Session.IsAdmin)
+            {
+                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" Href="/admin">Admin</MudButton>
+            }
+            else if (Session.IsProfessional)
+            {
+                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" Href="/professional">Pro Dashboard</MudButton>
+            }
+
+            <MudIconButton Icon="@Icons.Material.Filled.ShoppingBag" Color="Color.Default" Href="/checkout" aria-label="Cart" />
+            @if (Session.Cart.Count > 0)
+            {
+                <MudBadge Content="Session.Cart.Count" Color="Color.Primary" Overlap="true" Class="ml-n6 mr-2">
+                    <span style="width:20px"></span>
+                </MudBadge>
+            }
+            @if (Session.IsAuthenticated)
+            {
+                <MudIconButton Icon="@Icons.Material.Filled.Notifications" Color="Color.Default" OnClick="OpenNotifications" aria-label="Notifications" />
+                <MudMenu Label="@(Session.User?.FullName?.Split(' ')[0] ?? "Account")" Variant="Variant.Text" Color="Color.Primary" AnchorOrigin="Origin.BottomRight">
+                    <MudMenuItem Href="/account">Profile &amp; addresses</MudMenuItem>
+                    <MudMenuItem Href="/bookings">My Bookings</MudMenuItem>
+                    <MudMenuItem Href="/support">Support</MudMenuItem>
+                    <MudMenuItem OnClick="Logout">Logout</MudMenuItem>
+                </MudMenu>
+            }
+            else
+            {
+                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" Href="/login">Login / Sign up</MudButton>
+            }
+        </MudContainer>
+    </MudAppBar>
+
+    <MudMainContent>
+        <div style="padding-top:64px;min-height:calc(100vh - 180px);">
+            @Body
+        </div>
+        <footer class="site-footer">
+            <MudContainer MaxWidth="MaxWidth.Large" Class="py-8">
+                <MudGrid Spacing="4">
+                    <MudItem xs="12" sm="4">
+                        <div class="d-flex align-center gap-2 mb-2"><span class="brand-mark">S</span><strong class="brand-name">SevaSetu</strong></div>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">Verified local professionals for a cleaner, safer home. Serving Khammam, Warangal and Telangana.</MudText>
+                    </MudItem>
+                    <MudItem xs="6" sm="4">
+                        <MudText Typo="Typo.subtitle1" Class="mb-2"><b>Explore</b></MudText>
+                        <MudLink Href="/services" Typo="Typo.body2" Class="d-block mb-1">All services</MudLink>
+                        <MudLink Href="/professional" Typo="Typo.body2" Class="d-block mb-1">Become a professional</MudLink>
+                        <MudLink Href="/support" Typo="Typo.body2" Class="d-block">Help &amp; support</MudLink>
+                    </MudItem>
+                    <MudItem xs="6" sm="4">
+                        <MudText Typo="Typo.subtitle1" Class="mb-2"><b>Contact</b></MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">support@sevasetu.local<br/>Mon–Sat, 9 AM – 7 PM IST</MudText>
+                    </MudItem>
+                </MudGrid>
+                <MudDivider Class="my-4" />
+                <MudText Typo="Typo.caption" Color="Color.Secondary">© @DateTime.UtcNow.Year SevaSetu. Original brand &amp; content. Service availability varies by locality.</MudText>
+            </MudContainer>
+        </footer>
+    </MudMainContent>
+</MudLayout>
+
+@code {
+    protected override void OnInitialized() => Session.Changed += OnChanged;
+    public void Dispose() => Session.Changed -= OnChanged;
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    private async Task OpenLocation()
+    {
+        var cities = await Api.Cities();
+        var parameters = new DialogParameters
+        {
+            ["Cities"] = cities.Data ?? new List<CityDto>(),
+            ["CurrentCity"] = Session.SelectedCity
+        };
+        var dialog = await DialogService.ShowAsync<Components.Dialogs.LocationDialog>("Choose your service location", parameters, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        var result = await dialog.Result;
+        if (result != null && !result.Canceled && result.Data is CityDto city)
+        {
+            Session.SelectedCity = city;
+            Session.SelectedLocality = null;
+            var locs = await Api.Localities(city.Id);
+            var locParams = new DialogParameters
+            {
+                ["Localities"] = locs.Data ?? new List<LocalityDto>(),
+                ["CityName"] = city.Name
+            };
+            var locDialog = await DialogService.ShowAsync<Components.Dialogs.LocalityDialog>("Choose locality", locParams, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+            var locResult = await locDialog.Result;
+            if (locResult != null && !locResult.Canceled && locResult.Data is LocalityDto loc)
+                Session.SelectedLocality = loc;
+            Session.Notify();
+            StateHasChanged();
+        }
+    }
+
+    [Inject] private IDialogService DialogService { get; set; } = default!;
+
+    private async Task OpenNotifications()
+    {
+        var r = await Api.Notifications();
+        var items = r.Data ?? new();
+        var parameters = new DialogParameters { ["Items"] = items };
+        await DialogService.ShowAsync<Components.Dialogs.NotificationsDialog>("Notifications", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        await Api.MarkNotificationsRead(all: true);
+    }
+
+    private void Logout()
+    {
+        Api.Logout();
+        Snackbar.Add("Logged out", Severity.Info);
+        Nav.NavigateTo("/");
+    }
+}

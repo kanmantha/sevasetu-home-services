@@ -1,0 +1,22 @@
+<MudThemeProvider Theme="@BrandTheme" />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+@code {
+    public static MudTheme BrandTheme = new()
+    {
+        PaletteLight = new PaletteLight
+        {
+            Primary = "#5B3DF5",
+            Secondary = "#2CC6A8",
+            Background = "#FFFFFF",
+            Surface = "#FFFFFF",
+            AppbarBackground = "#FFFFFF",
+            TextPrimary = "#1B1833",
+            TextSecondary = "#5D5A75",
+            DrawerBackground = "#FFFFFF",
+            Divider = "#ECEAF7"
+        },
+        LayoutProperties = new LayoutProperties { DefaultBorderRadius = "14px" }
+    };
+}

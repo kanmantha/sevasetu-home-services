@@ -1,0 +1,32 @@
+@using HomeServices.Shared.Contracts
+
+<MudDialog>
+    <DialogContent>
+        @if (Items.Count == 0)
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary">You are all caught up.</MudText>
+        }
+        else
+        {
+            @foreach (var n in Items)
+            {
+                <div class="pa-3 mb-2" style="border:1px solid #ECEAF7;border-radius:12px;background:@(n.IsRead ? "#fff" : "#F7F5FF");">
+                    <div class="d-flex justify-space-between align-center">
+                        <MudText Typo="Typo.body2"><b>@n.Title</b></MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">@n.CreatedAtUtc.ToLocalTime().ToString("dd MMM, hh:mm tt")</MudText>
+                    </div>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">@n.Message</MudText>
+                </div>
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close">Close</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public List<NotificationDto> Items { get; set; } = new();
+    private void Close() => MudDialog.Close();
+}

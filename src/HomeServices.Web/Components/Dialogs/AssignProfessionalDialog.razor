@@ -1,0 +1,34 @@
+@using HomeServices.Shared.Contracts
+
+<MudDialog>
+    <DialogContent>
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">Choose an approved, active professional for this booking.</MudText>
+        @if (Professionals.Count == 0)
+        {
+            <MudAlert Severity="Severity.Warning">No approved professionals available yet. Approve a professional first.</MudAlert>
+        }
+        else
+        {
+            <MudSelect T="Guid" @bind-Value="SelectedId" Label="Professional" Variant="Variant.Outlined" Dense="true">
+                @foreach (var p in Professionals)
+                {
+                    <MudSelectItem T="Guid" Value="@p.Id">@p.Name</MudSelectItem>
+                }
+            </MudSelect>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="SelectedId == Guid.Empty" OnClick="Submit">Assign</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    public record ProOption(Guid Id, string Name);
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public List<ProOption> Professionals { get; set; } = new();
+    [Parameter] public Guid BookingId { get; set; }
+    private Guid SelectedId { get; set; }
+    private void Submit() => MudDialog.Close(DialogResult.Ok(SelectedId));
+    private void Cancel() => MudDialog.Cancel();
+}

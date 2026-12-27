@@ -1,0 +1,158 @@
+@page "/bookings/{Id:guid}"
+@inject ApiClient Api
+@inject SessionState Session
+@inject ISnackbar Snackbar
+@inject NavigationManager Nav
+
+<PageTitle>Booking @Id — SevaSetu</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Medium" Class="py-8">
+    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack" Href="/bookings" Class="mb-4">Back to bookings</MudButton>
+
+    @if (!Session.IsAuthenticated)
+    {
+        <MudAlert Severity="Severity.Info">Please <MudLink Href="/login">log in</MudLink> to view this booking.</MudAlert>
+    }
+    else if (loading)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+    }
+    else if (detail == null)
+    {
+        <MudAlert Severity="Severity.Warning">Booking not found or you do not have access.</MudAlert>
+    }
+    else
+    {
+        <div class="d-flex align-center justify-space-between flex-wrap gap-2 mb-4">
+            <div>
+                <MudText Typo="Typo.h4"><b>@detail.BookingNumber</b></MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">@detail.CityName @(detail.LocalityName != null ? $"· {detail.LocalityName}" : "")</MudText>
+            </div>
+            <MudChip T="string" Color="@StatusColor(detail.Status)">@detail.Status</MudChip>
+        </div>
+
+        <MudGrid Spacing="4">
+            <MudItem xs="12" md="7">
+                <MudPaper Class="pa-5 mb-4" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:16px;">
+                    <MudText Typo="Typo.h6" Class="mb-3"><b>Service details</b></MudText>
+                    <MudText Typo="Typo.body2">Scheduled: <b>@detail.ScheduledDate.ToString("dd MMM yyyy")</b>, @detail.ScheduledStartTime.ToString("hh:mm tt") – @detail.ScheduledEndTime.ToString("hh:mm tt")</MudText>
+                    <MudText Typo="Typo.body2" Class="mt-1">Address: @detail.AddressLine</MudText>
+                    <MudText Typo="Typo.body2" Class="mt-1">Customer: @detail.CustomerName</MudText>
+                    <MudText Typo="Typo.body2" Class="mt-1">Professional: @(detail.ProfessionalName ?? "Awaiting assignment")</MudText>
+                    <MudDivider Class="my-4" />
+                    @foreach (var i in detail.Items)
+                    {
+                        <div class="d-flex justify-space-between py-1">
+                            <MudText Typo="Typo.body2">@i.ServiceName @(i.PackageName != null ? $"({i.PackageName})" : "") × @i.Quantity</MudText>
+                            <MudText Typo="Typo.body2">₹@i.LineTotal.ToString("0.00")</MudText>
+                        </div>
+                    }
+                    <MudDivider Class="my-3" />
+                    <div class="d-flex justify-space-between"><MudText Typo="Typo.body2">Subtotal</MudText><MudText Typo="Typo.body2">₹@detail.SubTotal.ToString("0.00")</MudText></div>
+                    <div class="d-flex justify-space-between"><MudText Typo="Typo.body2">GST</MudText><MudText Typo="Typo.body2">₹@detail.TaxAmount.ToString("0.00")</MudText></div>
+                    @if (detail.DiscountAmount > 0)
+                    {
+                        <div class="d-flex justify-space-between" style="color:#14876D;"><MudText Typo="Typo.body2">Discount</MudText><MudText Typo="Typo.body2">- ₹@detail.DiscountAmount.ToString("0.00")</MudText></div>
+                    }
+                    <MudDivider Class="my-3" />
+                    <div class="d-flex justify-space-between"><MudText Typo="Typo.subtitle1"><b>Total</b></MudText><MudText Typo="Typo.h6" Style="color:#5B3DF5;">₹@detail.TotalAmount.ToString("0.00")</MudText></div>
+                </MudPaper>
+
+                <MudPaper Class="pa-5" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:16px;">
+                    <MudText Typo="Typo.h6" Class="mb-4"><b>Status timeline</b></MudText>
+                    @foreach (var h in detail.History)
+                    {
+                        <div class="timeline-item mb-4">
+                            <span class="timeline-dot"></span>
+                            <MudText Typo="Typo.body2"><b>@h.ToStatus</b> @(h.Notes != null ? $"— {h.Notes}" : "")</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">@h.ChangedAtUtc.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")</MudText>
+                        </div>
+                    }
+                </MudPaper>
+            </MudItem>
+
+            <MudItem xs="12" md="5">
+                <div class="summary-box pa-5 sticky" style="top:90px;">
+                    <MudText Typo="Typo.h6" Class="mb-3"><b>Actions</b></MudText>
+                    @if (detail.Status == "Pending")
+                    {
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" OnClick="PayOnline">Complete online payment</MudButton>
+                    }
+                    @if (detail.Status is "Pending" or "Confirmed" or "ProfessionalAssigned")
+                    {
+                        <MudButton Variant="Variant.Outlined" Color="Color.Error" FullWidth="true" Class="mt-3" OnClick="Cancel">Cancel booking</MudButton>
+                    }
+                    @if (detail.Status is "JobCompleted" or "PaymentCompleted" or "Closed")
+                    {
+                        <MudText Typo="Typo.subtitle1" Class="mb-2"><b>Rate your experience</b></MudText>
+                        <MudRating @bind-SelectedValue="rating" Size="Size.Large" Class="mb-3" />
+                        <MudTextField T="string" @bind-Value="reviewComment" Label="Tell us more (optional)" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        <MudButton Variant="Variant.Filled" Color="Color.Secondary" FullWidth="true" Class="mt-3" OnClick="SubmitReview">Submit review</MudButton>
+                    }
+                    @if (!alreadyReviewed && detail.Status is "JobCompleted" or "PaymentCompleted" or "Closed")
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-2">Your feedback helps other neighbours choose confidently.</MudText>
+                    }
+                    <MudDivider Class="my-4" />
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Need help? <MudLink Href="/support">Raise a support ticket</MudLink></MudText>
+                </div>
+            </MudItem>
+        </MudGrid>
+    }
+</MudContainer>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private BookingDetailDto? detail;
+    private bool loading = true;
+    private bool alreadyReviewed;
+    private int rating = 5;
+    private string? reviewComment;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Session.IsAuthenticated)
+        {
+            var r = await Api.Booking(Id);
+            detail = r.Data;
+            var rev = await Api.MyReviews();
+            alreadyReviewed = rev.Data?.Any(x => x.BookingId == Id) ?? false;
+        }
+        loading = false;
+    }
+
+    private async Task PayOnline()
+    {
+        if (detail == null) return;
+        var o = await Api.CreateOrder(detail.Id);
+        if (!o.Success || !o.Data.TryGetProperty("orderId", out var el))
+        {
+            Snackbar.Add(o.Message ?? "Could not create payment order", Severity.Error); return;
+        }
+        var v = await Api.VerifyPayment(detail.Id, new { orderId = el.GetString(), paymentId = "pay_test_" + Guid.NewGuid().ToString("N")[..12], signature = "dev_signature" });
+        Snackbar.Add(v.Success ? "Payment verified" : v.Message ?? "Verification failed", v.Success ? Severity.Success : Severity.Error);
+        if (v.Success) { var r = await Api.Booking(Id); detail = r.Data; }
+    }
+
+    private async Task Cancel()
+    {
+        var r = await Api.CancelBooking(Id, "Cancelled from booking details");
+        Snackbar.Add(r.Success ? "Booking cancelled" : r.Message ?? "Could not cancel", r.Success ? Severity.Info : Severity.Error);
+        if (r.Success) { var d = await Api.Booking(Id); detail = d.Data; }
+    }
+
+    private async Task SubmitReview()
+    {
+        var r = await Api.SubmitReview(Id, rating, reviewComment);
+        Snackbar.Add(r.Success ? "Thank you for your review!" : r.Message ?? "Could not submit review", r.Success ? Severity.Success : Severity.Error);
+        alreadyReviewed = r.Success;
+    }
+
+    private static Color StatusColor(string status) => status switch
+    {
+        "JobCompleted" or "PaymentCompleted" or "Closed" => Color.Success,
+        "Cancelled" or "Rejected" or "Refunded" => Color.Error,
+        "Pending" or "RefundPending" => Color.Warning,
+        _ => Color.Primary
+    };
+}

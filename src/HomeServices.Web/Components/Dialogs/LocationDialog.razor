@@ -1,0 +1,40 @@
+@using HomeServices.Shared.Contracts
+@inject ApiClient Api
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">Select your city to see available services and professionals.</MudText>
+        @if (Cities.Count == 0)
+        {
+            <MudProgressCircular Indeterminate="true" Size="Size.Small" />
+            <MudText Class="mt-2">Loading cities from API...</MudText>
+        }
+        else
+        {
+            <MudGrid>
+                @foreach (var c in Cities)
+                {
+                    <MudItem xs="6">
+                        <MudButton Variant="Variant.Outlined" FullWidth="true" Class="pa-3 justify-start"
+                                   Color="@(CurrentCity?.Id == c.Id ? Color.Primary : Color.Default)"
+                                   OnClick="@(() => Pick(c))">
+                            @c.Name
+                        </MudButton>
+                    </MudItem>
+                }
+            </MudGrid>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public List<CityDto> Cities { get; set; } = new();
+    [Parameter] public CityDto? CurrentCity { get; set; }
+    private void Pick(CityDto c) => MudDialog.Close(DialogResult.Ok(c));
+    private void Cancel() => MudDialog.Cancel();
+}

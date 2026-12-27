@@ -1,0 +1,120 @@
+@page "/support"
+@inject ApiClient Api
+@inject SessionState Session
+@inject ISnackbar Snackbar
+
+<PageTitle>Help &amp; support — SevaSetu</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="py-8">
+    <MudText Typo="Typo.h3" Class="mb-1"><b>Help &amp; support</b></MudText>
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-6">Raise a ticket and track our conversation</MudText>
+
+    @if (!Session.IsAuthenticated)
+    {
+        <MudAlert Severity="Severity.Info">Please <MudLink Href="/login">log in</MudLink> to raise or view support tickets.</MudAlert>
+    }
+    else
+    {
+        <MudGrid Spacing="4">
+            <MudItem xs="12" md="5">
+                <MudPaper Class="pa-5" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:16px;">
+                    <MudText Typo="Typo.h6" Class="mb-4"><b>New ticket</b></MudText>
+                    <MudTextField T="string" @bind-Value="subject" Label="Subject" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" />
+                    <MudSelect T="string" @bind-Value="priority" Label="Priority" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3">
+                        <MudSelectItem T="string" Value="@("Low")">Low</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("Medium")">Medium</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("High")">High</MudSelectItem>
+                    </MudSelect>
+                    <MudTextField T="string" @bind-Value="description" Label="Describe your issue" Lines="4" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" />
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" OnClick="Create">Submit ticket</MudButton>
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" md="7">
+                <MudPaper Class="pa-5" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:16px;">
+                    <MudText Typo="Typo.h6" Class="mb-4"><b>Your tickets</b></MudText>
+                    @if (tickets.Count == 0)
+                    {
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">No tickets yet.</MudText>
+                    }
+                    else
+                    {
+                        @foreach (var t in tickets)
+                        {
+                            <div class="pa-3 mb-2" style="border:1px solid #ECEAF7;border-radius:12px;cursor:pointer;" @onclick="@(() => Open(t))">
+                                <div class="d-flex align-center justify-space-between">
+                                    <MudText Typo="Typo.body1"><b>@t.Subject</b></MudText>
+                                    <MudChip T="string" Size="Size.Small" Color="@(t.Status == "Closed" ? Color.Default : Color.Primary)">@t.Status</MudChip>
+                                </div>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">@t.Priority priority · @t.MessageCount message(s) · @t.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy")</MudText>
+                            </div>
+                        }
+                    }
+                </MudPaper>
+
+                @if (selected != null)
+                {
+                    <MudPaper Class="pa-5 mt-4" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:16px;">
+                        <div class="d-flex align-center justify-space-between mb-3">
+                            <MudText Typo="Typo.h6"><b>@selected.Subject</b></MudText>
+                            <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => selected = null)">Close</MudButton>
+                        </div>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">@selected.Description</MudText>
+                        <MudDivider Class="my-3" />
+                        @foreach (var m in messages)
+                        {
+                            <div class="pa-2 mb-2 summary-box">
+                                <MudText Typo="Typo.caption" Color="Color.Secondary"><b>@m.Sender</b> · @m.Created</MudText>
+                                <MudText Typo="Typo.body2">@m.Message</MudText>
+                            </div>
+                        }
+                        <MudTextField T="string" @bind-Value="reply" Label="Write a reply" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" Class="mt-3" OnClick="SendReply">Send reply</MudButton>
+                    </MudPaper>
+                }
+            </MudItem>
+        </MudGrid>
+    }
+</MudContainer>
+
+@code {
+    private List<SupportTicketDto> tickets = new();
+    private SupportTicketDto? selected;
+    private List<SupportMessageView> messages = new();
+    private record SupportMessageView(string Message, string Sender, string Created);
+    private string subject = "", description = "", priority = "Medium", reply = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Session.IsAuthenticated) await Load();
+    }
+
+    private async Task Load() => tickets = (await Api.Tickets()).Data ?? new();
+
+    private async Task Create()
+    {
+        var r = await Api.CreateTicket(new CreateTicketRequest(subject, description, priority, null));
+        if (r.Success) { subject = ""; description = ""; await Load(); }
+        Snackbar.Add(r.Success ? "Ticket raised" : r.Message ?? "Failed", r.Success ? Severity.Success : Severity.Error);
+    }
+
+    private async Task Open(SupportTicketDto t)
+    {
+        selected = t;
+        var r = await Api.TicketMessages(t.Id);
+        messages = new();
+        if (r.Success && r.Data.ValueKind == System.Text.Json.JsonValueKind.Array)
+            foreach (var el in r.Data.EnumerateArray())
+                messages.Add(new SupportMessageView(
+                    el.GetProperty("message").GetString() ?? "",
+                    el.TryGetProperty("sender", out var s) ? s.GetString() ?? "Support" : "Support",
+                    el.GetProperty("createdAtUtc").GetDateTime().ToLocalTime().ToString("dd MMM, hh:mm tt")));
+    }
+
+    private async Task SendReply()
+    {
+        if (selected == null || string.IsNullOrWhiteSpace(reply)) return;
+        var r = await Api.AddTicketMessage(selected.Id, reply);
+        if (r.Success) { reply = ""; await Open(selected); await Load(); }
+        Snackbar.Add(r.Success ? "Reply sent" : r.Message ?? "Failed", r.Success ? Severity.Success : Severity.Error);
+    }
+}

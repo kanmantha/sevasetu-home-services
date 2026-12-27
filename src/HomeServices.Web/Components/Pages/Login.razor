@@ -1,0 +1,118 @@
+@page "/login"
+@inject ApiClient Api
+@inject SessionState Session
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+
+<PageTitle>Login or sign up — SevaSetu</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Small" Class="py-10">
+    <div class="text-center mb-6">
+        <span class="brand-mark" style="width:48px;height:48px;font-size:1.5rem;">S</span>
+        <MudText Typo="Typo.h4" Class="mt-3"><b>Welcome to SevaSetu</b></MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary">Sign in to book services or manage your professional account</MudText>
+    </div>
+
+    <MudPaper Class="pa-6" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:20px;">
+        <MudTabs Elevation="0" Rounded="true" Centered="true" ActivePanelIndexChanged="OnTabChanged">
+            <MudTabPanel Text="Login" />
+            <MudTabPanel Text="Create account" />
+            <MudTabPanel Text="Mobile OTP" />
+        </MudTabs>
+
+        <div style="height:16px"></div>
+
+        @if (tab == 0)
+        {
+            <MudTextField T="string" @bind-Value="loginId" Label="Email or mobile number" Variant="Variant.Outlined" Class="mb-4" />
+            <MudTextField T="string" @bind-Value="password" Label="Password" Variant="Variant.Outlined"
+                          InputType="InputType.Password" Class="mb-4" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Size="Size.Large"
+                       Disabled="busy" OnClick="DoLogin">@(busy ? "Signing in…" : "Login")</MudButton>
+            <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-4">
+                Demo: customer@sevasetu.local / Customer@12345 · pro@sevasetu.local / Pro@12345 · admin@sevasetu.local / Admin@12345
+            </MudText>
+        }
+        else if (tab == 1)
+        {
+            <MudTextField T="string" @bind-Value="reg.FullName" Label="Full name" Variant="Variant.Outlined" Class="mb-3" />
+            <MudTextField T="string" @bind-Value="reg.Email" Label="Email" Variant="Variant.Outlined" Class="mb-3" />
+            <MudTextField T="string" @bind-Value="reg.PhoneNumber" Label="10-digit mobile number" Variant="Variant.Outlined" Class="mb-3" />
+            <MudTextField T="string" @bind-Value="reg.Password" Label="Password (min 8 chars, include a digit)" Variant="Variant.Outlined"
+                          InputType="InputType.Password" Class="mb-3" />
+            <MudSelect T="string" @bind-Value="reg.Role" Label="Register as" Variant="Variant.Outlined" Class="mb-4">
+                <MudSelectItem T="string" Value="@("Customer")">Customer — book services</MudSelectItem>
+                <MudSelectItem T="string" Value="@("Professional")">Professional — provide services</MudSelectItem>
+            </MudSelect>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Size="Size.Large"
+                       Disabled="busy" OnClick="DoRegister">@(busy ? "Creating account…" : "Create account")</MudButton>
+        }
+        else
+        {
+            <MudAlert Severity="Severity.Info" Class="mb-4">
+                Dev mode OTP is <b>123456</b>. Verify an existing mobile number to confirm it.
+            </MudAlert>
+            <MudTextField T="string" @bind-Value="otpPhone" Label="10-digit mobile number" Variant="Variant.Outlined" Class="mb-3" />
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" FullWidth="true" OnClick="SendOtp">Send OTP</MudButton>
+            <MudTextField T="string" @bind-Value="otpCode" Label="OTP code" Variant="Variant.Outlined" Class="mt-4 mb-3" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" OnClick="VerifyOtp">Verify OTP</MudButton>
+        }
+    </MudPaper>
+</MudContainer>
+
+@code {
+    [SupplyParameterFromQuery] private string? role { get; set; }
+    private int tab;
+    private bool busy;
+    private string loginId = "";
+    private string password = "";
+    private string otpPhone = "";
+    private string otpCode = "";
+    private RegisterRequest reg = new("", "", "", "", "Customer");
+
+    protected override void OnInitialized()
+    {
+        if (role == "Professional") reg = reg with { Role = "Professional" };
+    }
+
+    private void OnTabChanged(int index) => tab = index;
+
+    private async Task DoLogin()
+    {
+        busy = true;
+        var r = await Api.Login(loginId, password);
+        busy = false;
+        if (!r.Success) { Snackbar.Add(r.Message ?? "Login failed", Severity.Error); return; }
+        Snackbar.Add("Welcome back!", Severity.Success);
+        NavigateHome();
+    }
+
+    private async Task DoRegister()
+    {
+        busy = true;
+        var r = await Api.Register(reg);
+        busy = false;
+        if (!r.Success) { Snackbar.Add(r.Message ?? "Registration failed", Severity.Error); return; }
+        Snackbar.Add("Account created", Severity.Success);
+        NavigateHome();
+    }
+
+    private async Task SendOtp()
+    {
+        var r = await Api.OtpSend(otpPhone);
+        Snackbar.Add(r.Success ? "OTP sent (dev code: 123456)" : r.Message ?? "Failed", r.Success ? Severity.Success : Severity.Error);
+    }
+
+    private async Task VerifyOtp()
+    {
+        var r = await Api.OtpVerify(otpPhone, otpCode);
+        Snackbar.Add(r.Success ? "Mobile number verified" : r.Message ?? "Invalid OTP", r.Success ? Severity.Success : Severity.Error);
+    }
+
+    private void NavigateHome()
+    {
+        if (Session.IsAdmin) Nav.NavigateTo("/admin");
+        else if (Session.IsProfessional) Nav.NavigateTo("/professional");
+        else Nav.NavigateTo("/");
+    }
+}

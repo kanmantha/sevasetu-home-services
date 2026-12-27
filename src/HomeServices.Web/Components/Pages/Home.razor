@@ -1,0 +1,256 @@
+﻿@page "/"
+@inject ApiClient Api
+@inject SessionState Session
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+
+<PageTitle>SevaSetu — Trusted home services in Telangana</PageTitle>
+
+<section class="hero py-12 py-md-16">
+    <div class="hero-orb" style="width:280px;height:280px;top:-70px;right:-60px;"></div>
+    <div class="hero-orb" style="width:200px;height:200px;bottom:-60px;left:6%;"></div>
+    <MudContainer MaxWidth="MaxWidth.Large" Class="relative" Style="z-index:1;">
+        <MudGrid Spacing="5" Style="align-items:center;">
+            <MudItem xs="12" md="7">
+                <span class="pill mb-4"><MudIcon Icon="@Icons.Material.Filled.VerifiedUser" Size="Size.Small" /> Verified local professionals · 8 Telangana cities</span>
+                <MudText Typo="Typo.h1" Style="font-weight:800;line-height:1.1;font-size:clamp(2.1rem,5vw,3.5rem);">
+                    Home care,<br /><span style="color:#5B3DF5;">made effortless.</span>
+                </MudText>
+                <MudText Typo="Typo.body1" Class="mt-4" Style="color:#5D5A75;max-width:540px;font-size:1.08rem;">
+                    Book vetted cleaners, electricians, plumbers, carpenters and appliance specialists at transparent prices — right in your locality.
+                </MudText>
+
+                <div class="search-shell d-flex align-center pa-2 mt-6">
+                    <MudIcon Icon="@Icons.Material.Filled.Search" Color="Color.Primary" Class="ml-2 mr-2" />
+                    <MudTextField T="string" @bind-Value="search" Placeholder="What service do you need? e.g. AC servicing"
+                                  Variant="Variant.Text" UnderLine="false" Immediate="true" Class="flex-1" />
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                               OnClick="@(() => Nav.NavigateTo("/services" + (string.IsNullOrWhiteSpace(search) ? "" : $"?q={Uri.EscapeDataString(search)}")))">
+                        Search
+                    </MudButton>
+                </div>
+
+                <div class="d-flex flex-wrap gap-2 mt-4">
+                    @foreach (var term in new[] { "Home Cleaning", "AC Repair", "Plumbing", "Electrical", "Pest Control" })
+                    {
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                                 OnClick="@(() => Nav.NavigateTo($"/services?q={Uri.EscapeDataString(term)}"))">@term</MudChip>
+                    }
+                </div>
+            </MudItem>
+
+            <MudItem xs="12" md="5">
+                <div class="hero-card pa-6">
+                    <div class="d-flex align-center justify-space-between mb-4">
+                        <MudText Typo="Typo.h6"><b>Serviceability check</b></MudText>
+                        <span class="pill" style="background:#E6FAF5;color:#14876D;border-color:#BDEEE3;">Live from catalog</span>
+                    </div>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">We currently serve these cities. Pick yours to see local availability.</MudText>
+                    @if (cities.Count == 0)
+                    {
+                        <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-4" />
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Loading cities…</MudText>
+                    }
+                    else
+                    {
+                        <MudGrid Spacing="2">
+                            @foreach (var c in cities)
+                            {
+                                <MudItem xs="6">
+                                    <MudButton Variant="@(Session.SelectedCity?.Id == c.Id ? Variant.Filled : Variant.Outlined)"
+                                               Color="Color.Primary" FullWidth="true" Size="Size.Small"
+                                               OnClick="@(() => ChooseCity(c))">@c.Name</MudButton>
+                                </MudItem>
+                            }
+                        </MudGrid>
+                        @if (localities.Count > 0)
+                        {
+                            <MudDivider Class="my-4" />
+                            <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-2">Localities in @Session.SelectedCity?.Name</MudText>
+                            <div class="d-flex flex-wrap gap-1">
+                                @foreach (var l in localities.Take(8))
+                                {
+                                    <MudChip T="string" Size="Size.Small" Color="@(Session.SelectedLocality?.Id == l.Id ? Color.Primary : Color.Default)"
+                                             Variant="Variant.Outlined" OnClick="@(() => { Session.SelectedLocality = l; Session.Notify(); })">@l.Name</MudChip>
+                                }
+                            </div>
+                        }
+                    }
+                    <MudButton Variant="Variant.Filled" Color="Color.Secondary" FullWidth="true" Class="mt-5"
+                               OnClick="@(() => Nav.NavigateTo("/services"))">Explore all services</MudButton>
+                </div>
+            </MudItem>
+        </MudGrid>
+
+        <MudGrid Spacing="3" Class="mt-10">
+            @foreach (var item in new[]
+            {
+                ("Verified & trained", "Background-checked professionals"),
+                ("Upfront pricing", "No surprises, GST shown clearly"),
+                ("On-time arrival", "Live booking status updates"),
+                ("Safe payments", "Pay online or at your doorstep")
+            })
+            {
+                <MudItem xs="6" md="3">
+                    <div class="d-flex align-center gap-3 pa-3" style="border:1px solid #ECEAF7;border-radius:14px;background:rgba(255,255,255,.75);">
+                        <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Secondary" />
+                        <div><MudText Typo="Typo.body2"><b>@item.Item1</b></MudText><MudText Typo="Typo.caption" Color="Color.Secondary">@item.Item2</MudText></div>
+                    </div>
+                </MudItem>
+            }
+        </MudGrid>
+    </MudContainer>
+</section>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="py-12">
+    <div class="d-flex align-center justify-space-between mb-5">
+        <div>
+            <MudText Typo="Typo.h4"><b>Browse by category</b></MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">Everything your home needs, in one place</MudText>
+        </div>
+        <MudButton Href="/services" Variant="Variant.Text" Color="Color.Primary" EndIcon="@Icons.Material.Filled.ArrowForward">View all</MudButton>
+    </div>
+
+    @if (categories.Count == 0)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+    }
+    else
+    {
+        <MudGrid Spacing="2">
+            @foreach (var cat in categories)
+            {
+                <MudItem xs="6" sm="4" md="3" lg="2">
+                    <div class="category-chip" @onclick="@(() => Nav.NavigateTo($"/services?category={cat.Id}"))">
+                        <div class="category-icon">@CategoryIcon(cat.Slug)</div>
+                        <MudText Typo="Typo.body2"><b>@cat.Name</b></MudText>
+                    </div>
+                </MudItem>
+            }
+        </MudGrid>
+    }
+
+    <div class="d-flex align-center justify-space-between mt-12 mb-5">
+        <div>
+            <MudText Typo="Typo.h4"><b>Popular services</b></MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">Transparent starting prices · instant booking</MudText>
+        </div>
+        <MudButton Href="/services" Variant="Variant.Text" Color="Color.Primary" EndIcon="@Icons.Material.Filled.ArrowForward">See catalog</MudButton>
+    </div>
+
+    <MudGrid Spacing="3">
+        @foreach (var s in featured)
+        {
+            <MudItem xs="12" sm="6" md="4" lg="3">
+                <MudCard Class="service-card" Elevation="0">
+                    <div class="service-thumb">@CategoryIcon(s.CategoryName)</div>
+                    <MudCardContent Class="pb-2">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">@s.CategoryName</MudText>
+                        <MudText Typo="Typo.subtitle1" Class="mt-1"><b>@s.Name</b></MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-1">@((MarkupString)(s.Summary ?? ""))</MudText>
+                        <div class="d-flex align-center justify-space-between mt-3">
+                            <MudText Typo="Typo.body1" Style="color:#5B3DF5;font-weight:700;">₹@s.BasePrice.ToString("0")</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">@s.DurationMinutes min</MudText>
+                        </div>
+                    </MudCardContent>
+                    <MudCardActions Class="pt-0">
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                                   OnClick="@(() => AddToCart(s))">Add to cart</MudButton>
+                        <MudSpacer />
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Default"
+                                   Href="@($"/services/{s.Slug}")">Details</MudButton>
+                    </MudCardActions>
+                </MudCard>
+            </MudItem>
+        }
+    </MudGrid>
+
+    <div class="mt-14 pa-8 summary-box">
+        <MudText Typo="Typo.h4" Class="mb-2"><b>How SevaSetu works</b></MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-6">From discovery to a sparkling home in three simple steps</MudText>
+        <MudGrid Spacing="4">
+            @foreach (var (n, title, desc) in new[]
+            {
+                (1, "Choose your locality", "We show only services and professionals serviceable at your pincode."),
+                (2, "Pick a time slot", "See upfront pricing, apply offers, and reserve a convenient slot."),
+                (3, "Relax while we work", "Track your booking live, pay safely, and rate your experience.")
+            })
+            {
+                <MudItem xs="12" md="4">
+                    <div class="d-flex gap-3">
+                        <span class="step-num">@n</span>
+                        <div><MudText Typo="Typo.subtitle1"><b>@title</b></MudText><MudText Typo="Typo.body2" Color="Color.Secondary">@desc</MudText></div>
+                    </div>
+                </MudItem>
+            }
+        </MudGrid>
+    </div>
+
+    <div class="d-flex flex-wrap align-center justify-space-between gap-4 mt-12 pa-6"
+         style="border-radius:20px;background:linear-gradient(120deg,#5B3DF5,#7B5DFF);color:#fff;">
+        <div>
+            <MudText Typo="Typo.h5" Style="color:#fff;"><b>Want to earn with SevaSetu?</b></MudText>
+            <MudText Typo="Typo.body2" Style="color:rgba(255,255,255,.85);">Join as a verified professional and grow your local business.</MudText>
+        </div>
+        <MudButton Variant="Variant.Filled" Style="background:#fff;color:#5B3DF5;" Href="/login?role=Professional">Become a professional</MudButton>
+    </div>
+</MudContainer>
+
+@code {
+    private string search = "";
+    private List<CityDto> cities = new();
+    private List<LocalityDto> localities = new();
+    private List<CategoryDto> categories = new();
+    private List<ServiceDto> featured = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var c = await Api.Cities();
+        if (c.Success && c.Data != null) cities = c.Data;
+        var cat = await Api.Categories();
+        if (cat.Success && cat.Data != null) categories = cat.Data;
+        var svc = await Api.Services();
+        if (svc.Success && svc.Data != null) featured = svc.Data.Where(x => x.IsFeatured).Take(8).ToList();
+        if (featured.Count == 0) featured = svc.Data?.Take(8).ToList() ?? new();
+        if (Session.SelectedCity != null) await LoadLocalities(Session.SelectedCity.Id);
+    }
+
+    private async Task ChooseCity(CityDto city)
+    {
+        Session.SelectedCity = city;
+        Session.SelectedLocality = null;
+        Session.Notify();
+        await LoadLocalities(city.Id);
+    }
+
+    private async Task LoadLocalities(Guid cityId)
+    {
+        var l = await Api.Localities(cityId);
+        localities = l.Data ?? new();
+    }
+
+    private void AddToCart(ServiceDto s)
+    {
+        if (Session.Cart.Any(x => x.Id == s.Id))
+            Snackbar.Add($"{s.Name} is already in your cart", Severity.Info);
+        else
+        {
+            Session.Cart.Add(s);
+            Session.Notify();
+            Snackbar.Add($"{s.Name} added to cart", Severity.Success);
+        }
+    }
+
+    private static string CategoryIcon(string? key) => (key ?? "").ToLowerInvariant() switch
+    {
+        var k when k.Contains("clean") => "🧹",
+        var k when k.Contains("ac") || k.Contains("appliance") => "❄️",
+        var k when k.Contains("plumb") => "🚿",
+        var k when k.Contains("electric") => "⚡",
+        var k when k.Contains("carp") => "🪚",
+        var k when k.Contains("pest") => "🛡️",
+        var k when k.Contains("beauty") || k.Contains("salon") => "💇",
+        var k when k.Contains("laundry") => "🧺",
+        _ => "🏠"
+    };
+}

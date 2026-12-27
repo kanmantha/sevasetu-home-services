@@ -1,0 +1,134 @@
+@page "/services"
+@inject ApiClient Api
+@inject SessionState Session
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+
+<PageTitle>All services — SevaSetu</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="py-8">
+    <MudText Typo="Typo.h3" Class="mb-1"><b>Services</b></MudText>
+    <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-6">
+        @(Session.SelectedLocality != null ? $"Showing availability for {Session.SelectedLocality.Name}, {Session.SelectedCity?.Name}" : "Choose your locality for exact availability and pricing.")
+    </MudText>
+
+    <MudPaper Class="pa-4 mb-6" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:16px;">
+        <MudGrid Spacing="3" Style="align-items:center;">
+            <MudItem xs="12" md="5">
+                <MudTextField T="string" @bind-Value="query" Immediate="true" Placeholder="Search services…"
+                              Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudSelect T="Guid?" @bind-Value="categoryId" Label="Category" Variant="Variant.Outlined"
+                           Margin="Margin.Dense" Dense="true" Clearable="true">
+                    @foreach (var c in categories)
+                    {
+                        <MudSelectItem T="Guid?" Value="@((Guid?)c.Id)">@c.Name</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="3" Class="d-flex gap-2">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Load">Apply</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Default" OnClick="Clear">Clear</MudButton>
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+
+    @if (loading)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+    }
+    else if (services.Count == 0)
+    {
+        <MudAlert Severity="Severity.Info">No services matched your filters. Try clearing the search.</MudAlert>
+    }
+    else
+    {
+        <MudGrid Spacing="3">
+            @foreach (var s in services)
+            {
+                <MudItem xs="12" sm="6" md="4" lg="3">
+                    <MudCard Class="service-card" Elevation="0">
+                        <div class="service-thumb">@IconFor(s.CategoryName)</div>
+                        <MudCardContent Class="pb-1">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">@s.CategoryName</MudText>
+                            <MudText Typo="Typo.subtitle1" Class="mt-1"><b>@s.Name</b></MudText>
+                            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-1" Style="min-height:40px;">@s.Summary</MudText>
+                            <div class="d-flex align-center justify-space-between mt-3">
+                                <MudText Style="color:#5B3DF5;font-weight:700;">From ₹@s.BasePrice.ToString("0")</MudText>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">@s.DurationMinutes min</MudText>
+                            </div>
+                        </MudCardContent>
+                        <MudCardActions>
+                            <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary"
+                                       OnClick="@(() => Add(s))">Add</MudButton>
+                            <MudSpacer />
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Href="@($"/services/{s.Slug}")">View</MudButton>
+                        </MudCardActions>
+                    </MudCard>
+                </MudItem>
+            }
+        </MudGrid>
+    }
+
+    @if (Session.Cart.Count > 0)
+    {
+        <div class="mt-8 pa-4 d-flex align-center justify-space-between summary-box">
+            <div><MudText Typo="Typo.subtitle1"><b>@Session.Cart.Count</b> service(s) in your cart</MudText>
+                 <MudText Typo="Typo.caption" Color="Color.Secondary">Estimated ₹@Session.Cart.Sum(x => x.BasePrice).ToString("0.00")</MudText></div>
+            <MudButton Variant="Variant.Filled" Color="Color.Secondary" Href="/checkout" EndIcon="@Icons.Material.Filled.ArrowForward">Continue to book</MudButton>
+        </div>
+    }
+</MudContainer>
+
+@code {
+    [SupplyParameterFromQuery] private string? q { get; set; }
+    [SupplyParameterFromQuery] private string? category { get; set; }
+    private string query = "";
+    private Guid? categoryId;
+    private bool loading;
+    private List<CategoryDto> categories = new();
+    private List<ServiceDto> services = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        query = q ?? "";
+        if (Guid.TryParse(category, out var cid)) categoryId = cid;
+        var c = await Api.Categories();
+        categories = c.Data ?? new();
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        loading = true;
+        var r = await Api.Services(string.IsNullOrWhiteSpace(query) ? null : query, categoryId);
+        services = r.Data ?? new();
+        loading = false;
+    }
+
+    private async Task Clear()
+    {
+        query = ""; categoryId = null;
+        await Load();
+    }
+
+    private void Add(ServiceDto s)
+    {
+        if (!Session.Cart.Any(x => x.Id == s.Id)) Session.Cart.Add(s);
+        Session.Notify();
+        Snackbar.Add($"{s.Name} added", Severity.Success);
+    }
+
+    private static string IconFor(string? key) => (key ?? "").ToLowerInvariant() switch
+    {
+        var k when k.Contains("clean") => "🧹",
+        var k when k.Contains("ac") || k.Contains("appliance") => "❄️",
+        var k when k.Contains("plumb") => "🚿",
+        var k when k.Contains("electric") => "⚡",
+        var k when k.Contains("carp") => "🪚",
+        var k when k.Contains("pest") => "🛡️",
+        _ => "🏠"
+    };
+}
