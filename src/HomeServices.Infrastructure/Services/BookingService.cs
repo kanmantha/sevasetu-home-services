@@ -159,7 +159,8 @@ public class BookingService
             }
 
             // Create payment record
-            var method = Enum.TryParse<PaymentMethod>(req.PaymentMethod, true, out var pm) ? pm : PaymentMethod.Cash;
+            var methodName = string.Equals(req.PaymentMethod, "Card", StringComparison.OrdinalIgnoreCase) ? nameof(PaymentMethod.CreditCard) : req.PaymentMethod;
+            var method = Enum.TryParse<PaymentMethod>(methodName, true, out var pm) ? pm : PaymentMethod.Cash;
             _db.Payments.Add(new Payment
             {
                 BookingId = booking.Id,
