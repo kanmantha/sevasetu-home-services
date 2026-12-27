@@ -345,9 +345,13 @@
                     e.TryGetProperty("createdAtUtc", out var c) ? c.GetDateTime().ToLocalTime().ToString("dd MMM yyyy") : ""));
     }
 
-    private static long Num(System.Text.Json.JsonElement obj, string prop) =>
-        obj.ValueKind == System.Text.Json.JsonValueKind.Object &&
-        obj.TryGetProperty(prop, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.Number ? v.GetInt64() : 0;
+    private static string Num(System.Text.Json.JsonElement obj, string prop)
+    {
+        if (obj.ValueKind != System.Text.Json.JsonValueKind.Object || !obj.TryGetProperty(prop, out var v) || v.ValueKind != System.Text.Json.JsonValueKind.Number) return "0";
+        if (v.TryGetInt64(out var i)) return i.ToString();
+        if (v.TryGetDecimal(out var d)) return d.ToString("0.##");
+        return v.ToString();
+    }
 
     private void OnTab(int index) => tab = index;
 

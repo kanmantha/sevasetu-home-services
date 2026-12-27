@@ -36,6 +36,14 @@
                 <MudText Typo="Typo.h6"><b>Saved addresses</b></MudText>
                 <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => editing = true)">+ Add address</MudButton>
             </div>
+            @if (!string.IsNullOrWhiteSpace(loadError))
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@loadError</MudAlert>
+            }
+            @if (addresses.Count == 0 && string.IsNullOrWhiteSpace(loadError))
+            {
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">No saved addresses yet.</MudText>
+            }
             @foreach (var a in addresses)
             {
                 <MudPaper Class="pa-3 mb-2" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:12px;">
@@ -85,6 +93,7 @@
     private string fullName = "", email = "";
     private Guid? cityId;
     private bool editing;
+    private string? loadError;
     private UpsertAddressRequest addr = new("", "", "", "", Guid.Empty, null, "", null, null, false);
 
     protected override async Task OnInitializedAsync()
@@ -99,12 +108,31 @@
                 fullName = me.Data.FullName; email = me.Data.Email ?? ""; cityId = me.Data.CityId;
                 if (cityId.HasValue) await LoadLocalities(cityId.Value);
             }
+            else if (!me.Success)
+            {
+                loadError = me.Message ?? "Could not load profile.";
+            }
+
             await LoadAddresses();
         }
     }
 
     private async Task LoadLocalities(Guid id) => localities = (await Api.Localities(id)).Data ?? new();
-    private async Task LoadAddresses() => addresses = (await Api.Addresses()).Data ?? new();
+
+    private async Task LoadAddresses()
+    {
+        var r = await Api.Addresses();
+        if (r.Success)
+        {
+            addresses = r.Data ?? new();
+            loadError = null;
+        }
+        else
+        {
+            addresses = new();
+            loadError = r.Message ?? "Could not load saved addresses.";
+        }
+    }
 
     private async Task SaveProfile()
     {

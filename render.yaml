@@ -1,0 +1,51 @@
+﻿services:
+  - type: web
+    name: sevasetu-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./src/HomeServices.API/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ASPNETCORE_URLS
+        value: http://+:8080
+      - key: ConnectionStrings__DefaultConnection
+        fromDatabase:
+          name: sevasetu-db
+          property: connectionString
+      - key: Jwt__Key
+        generateValue: true
+      - key: Jwt__Issuer
+        value: HomeServices
+      - key: Jwt__Audience
+        value: HomeServicesClients
+      - key: Cors__Origins__0
+        value: https://sevasetu-web.onrender.com
+      - key: Seed__Run
+        value: "true"
+      - key: Seed__AdminPassword
+        sync: false
+      - key: Razorpay__Enabled
+        value: "false"
+
+  - type: web
+    name: sevasetu-web
+    runtime: docker
+    plan: free
+    dockerfilePath: ./src/HomeServices.Web/Dockerfile
+    dockerContext: .
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ASPNETCORE_URLS
+        value: http://+:8080
+      - key: Api__BaseUrl
+        value: https://sevasetu-api.onrender.com
+
+databases:
+  - name: sevasetu-db
+    plan: free
+    databaseName: homeservices
+    user: sevasetu

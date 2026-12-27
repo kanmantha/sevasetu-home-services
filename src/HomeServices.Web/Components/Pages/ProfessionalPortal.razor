@@ -120,6 +120,7 @@
 
 @code {
     private bool loading = true;
+    private string? loadError;
     private System.Text.Json.JsonElement dash;
     private List<BookingSummaryDto> recent = new();
     private List<CityDto> cities = new();
@@ -131,21 +132,56 @@
 
     protected override async Task OnInitializedAsync()
     {
-        if (Session.IsProfessional)
+        if (!Session.IsProfessional)
+        {
+            loading = false;
+            return;
+        }
+
+        try
         {
             var r = await Api.ProfessionalDashboard();
-            dash = r.Data;
-            if (r.Success && dash.ValueKind == JsonValueKind.Object && dash.TryGetProperty("recentJobs", out var jobs))
-                recent = System.Text.Json.JsonSerializer.Deserialize<List<BookingSummaryDto>>(jobs.GetRawText(), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)) ?? new();
-            var c = await Api.Cities(); cities = c.Data ?? new();
+            if (!r.Success)
+            {
+                loadError = r.Message ?? "Could not load professional dashboard. Please sign in again.";
+            }
+            else
+            {
+                dash = r.Data;
+                if (dash.ValueKind == JsonValueKind.Object && dash.TryGetProperty("recentJobs", out var jobs))
+                    recent = System.Text.Json.JsonSerializer.Deserialize<List<BookingSummaryDto>>(jobs.GetRawText(),
+                        new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)) ?? new();
+
+                if (dash.ValueKind == JsonValueKind.Object &&
+                    dash.TryGetProperty("profile", out var profile) &&
+                    profile.TryGetProperty("availabilityStatus", out var avail) &&
+                    avail.ValueKind == JsonValueKind.String)
+                {
+                    availabilityStatus = avail.GetString() ?? "Available";
+                }
+            }
+
+            var c = await Api.Cities();
+            cities = c.Data ?? new();
             areaCityId = cities.FirstOrDefault()?.Id ?? Guid.Empty;
             await LoadDocs();
         }
+        catch (Exception ex)
+        {
+            loadError = "Failed to load dashboard: " + ex.Message;
+        }
+
         loading = false;
     }
 
-    private static long Num(System.Text.Json.JsonElement obj, string prop) =>
-        obj.TryGetProperty(prop, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.Number ? v.GetInt64() : 0;
+    private static string Num(System.Text.Json.JsonElement obj, string prop)
+    {
+        if (!obj.TryGetProperty(prop, out var v) || v.ValueKind != System.Text.Json.JsonValueKind.Number) return "0";
+        // earnings comes back as decimal; counts come back as integers.
+        if (v.TryGetInt64(out var i)) return i.ToString();
+        if (v.TryGetDecimal(out var d)) return d.ToString("0.##");
+        return v.ToString();
+    }
 
     private static string[] NextStatuses(string status) => status switch
     {

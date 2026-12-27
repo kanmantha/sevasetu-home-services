@@ -49,7 +49,7 @@ public class ApiClient
         return c;
     }
 
-    public async Task<ApiResult<T>> SendAsync<T>(HttpMethod method, string url, object? body = null)
+    public async Task<ApiResult<T>> SendAsync<T>(HttpMethod method, string url, object? body = null, bool allowRefresh = true)
     {
         try
         {
@@ -58,8 +58,19 @@ public class ApiClient
             if (body != null) req.Content = JsonContent.Create(body, options: JsonOpts);
             using var resp = await c.SendAsync(req);
             var text = await resp.Content.ReadAsStringAsync();
+
+            if (resp.StatusCode == HttpStatusCode.Unauthorized && allowRefresh && !string.IsNullOrWhiteSpace(_session.RefreshToken))
+            {
+                var refreshed = await TryRefreshAsync();
+                if (refreshed)
+                    return await SendAsync<T>(method, url, body, allowRefresh: false);
+
+                Logout();
+                return new ApiResult<T> { Success = false, Message = "Session expired. Please log in again.", StatusCode = HttpStatusCode.Unauthorized };
+            }
+
             if (string.IsNullOrWhiteSpace(text))
-                return new ApiResult<T> { Success = resp.IsSuccessStatusCode, StatusCode = resp.StatusCode, Message = resp.IsSuccessStatusCode ? null : "Empty response from API." };
+                return new ApiResult<T> { Success = resp.IsSuccessStatusCode, StatusCode = resp.StatusCode, Message = resp.IsSuccessStatusCode ? null : (resp.StatusCode == HttpStatusCode.Unauthorized ? "Session expired. Please log in again." : "Empty response from API.") };
 
             try
             {
@@ -87,7 +98,36 @@ public class ApiClient
         }
         catch (Exception ex)
         {
-            return new ApiResult<T> { Success = false, Message = $"Could not reach API: {ex.Message}", StatusCode = System.Net.HttpStatusCode.ServiceUnavailable };
+            return new ApiResult<T> { Success = false, Message = $"Could not reach API: {ex.Message}", StatusCode = HttpStatusCode.ServiceUnavailable };
+        }
+    }
+
+    private async Task<bool> TryRefreshAsync()
+    {
+        try
+        {
+            var refreshToken = _session.RefreshToken;
+            if (string.IsNullOrWhiteSpace(refreshToken)) return false;
+
+            using var c = _factory.CreateClient("Api");
+            using var resp = await c.PostAsJsonAsync("api/v1/auth/refresh", new { refreshToken }, JsonOpts);
+            var text = await resp.Content.ReadAsStringAsync();
+            if (!resp.IsSuccessStatusCode || string.IsNullOrWhiteSpace(text)) return false;
+
+            using var doc = JsonDocument.Parse(text);
+            var root = doc.RootElement;
+            if (!(root.TryGetProperty("success", out var s) && s.GetBoolean())) return false;
+            if (!root.TryGetProperty("data", out var dataEl) || dataEl.ValueKind == JsonValueKind.Null) return false;
+
+            var auth = JsonSerializer.Deserialize<AuthResponse>(dataEl.GetRawText(), JsonOpts);
+            if (auth == null || string.IsNullOrWhiteSpace(auth.AccessToken)) return false;
+
+            ApplyAuth(auth);
+            return true;
+        }
+        catch
+        {
+            return false;
         }
     }
 
