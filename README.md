@@ -2,8 +2,24 @@
 
 Original-brand home services marketplace sample (not affiliated with Urban Company).
 
+## Hosted on Render (testing)
+
+- Web app: https://sevasetu-web.onrender.com
+- API: https://sevasetu-api-8iob.onrender.com
+- Health: https://sevasetu-api-8iob.onrender.com/health
+- Swagger: https://sevasetu-api-8iob.onrender.com/swagger
+
+Free Render web services spin down after 15 minutes of inactivity; the first request after idle may take ~1 minute.
+
+Demo accounts on Render:
+- Admin: `admin@sevasetu.local` / `SevaSetu_Admin_2026!Secure`
+- Customer: `customer@sevasetu.local` / `Customer@12345`
+- Professional: `pro@sevasetu.local` / `Pro@12345`
+
+Mock OTP code: `123456`. Mock-safe Razorpay verify accepts signature `dev_signature` (no real money is charged).
+
 ## Stack
-- .NET 10 / C# (latest installed SDK)
+- .NET 10 / C# 14
 - ASP.NET Core Web API
 - Blazor Web App (Interactive Server) + MudBlazor
 - EF Core + PostgreSQL
@@ -12,49 +28,47 @@ Original-brand home services marketplace sample (not affiliated with Urban Compa
 - FluentValidation, Serilog, Swagger
 
 ## Projects
-- src/HomeServices.Domain - entities/enums
-- src/HomeServices.Application - interfaces/contracts
-- src/HomeServices.Infrastructure - EF Core, Identity, services, seed, storage
-- src/HomeServices.API - REST API (/api/v1)
-- src/HomeServices.Web - MudBlazor portals (customer/pro/admin)
-- src/HomeServices.Shared - DTOs
-- 	ests/HomeServices.UnitTests - unit tests
+- `src/HomeServices.Domain` - entities/enums
+- `src/HomeServices.Application` - interfaces/contracts
+- `src/HomeServices.Infrastructure` - EF Core, Identity, services, seed, storage
+- `src/HomeServices.API` - REST API (`/api/v1`)
+- `src/HomeServices.Web` - MudBlazor portals (customer/pro/admin)
+- `src/HomeServices.Shared` - DTOs
+- `tests/HomeServices.UnitTests` - unit tests
 
 ## Local setup (Windows)
 1. Install .NET 10 SDK and PostgreSQL 16+.
-2. Create DB (or use existing local Postgres):
-   `powershell
-   ='postgres'
+2. Create a database (or use an existing local Postgres):
+   ```powershell
+   $env:PGPASSWORD='postgres'
    & 'C:\Program Files\PostgreSQL\16\bin\createdb.exe' -h localhost -U postgres homeservices
-   `
-3. Configure secrets (preferred via env vars; ppsettings.Development.json has local-only defaults):
-   - ConnectionStrings__DefaultConnection
-   - Jwt__Key (min 32 chars, random/secret)
+   ```
+3. Configure secrets (preferred via env vars; `appsettings.Development.json` holds local-only defaults):
+   - `ConnectionStrings__DefaultConnection`
+   - `Jwt__Key` (min 32 chars, random/secret)
 4. Run API (applies migrations + seeds demo data on startup):
-   `powershell
-   cd E:\URBAN_CLAP_TIRE2
-   ='Development'
+   ```powershell
+   $env:ASPNETCORE_ENVIRONMENT='Development'
    dotnet run --project src/HomeServices.API/HomeServices.API.csproj --urls http://localhost:5151
-   `
+   ```
 5. Run Web (new terminal):
-   `powershell
-   cd E:\URBAN_CLAP_TIRE2
-   ='Development'
+   ```powershell
+   $env:ASPNETCORE_ENVIRONMENT='Development'
    dotnet run --project src/HomeServices.Web/HomeServices.Web.csproj --urls http://localhost:5068
-   `
+   ```
 6. Open:
    - Web: http://localhost:5068
    - Swagger: http://localhost:5151/swagger
    - Health: http://localhost:5151/health
 
 ## Demo credentials (Development seed)
-- Admin: dmin@sevasetu.local / Admin@12345
-- Customer: customer@sevasetu.local / Customer@12345
-- Professional: pro@sevasetu.local / Pro@12345
+- Admin: `admin@sevasetu.local` / `Admin@12345`
+- Customer: `customer@sevasetu.local` / `Customer@12345`
+- Professional: `pro@sevasetu.local` / `Pro@12345`
 
 ## Dev payment/OTP behavior
-- OTP is mock (dev code: 123456).
-- Razorpay is mock-safe when Razorpay:Enabled=false; verify accepts dev_signature.
+- OTP is mock (dev code: `123456`).
+- Razorpay is mock-safe when `Razorpay:Enabled=false`; verify accepts `dev_signature`.
 
 ## What is implemented
 - Customer: register/login, browse services, location selection, cart/checkout, booking creation, booking history/detail, cancel, mock payment, review, support tickets.
