@@ -14,8 +14,8 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.KnownProxies.Clear();
 });
 
-var apiBase = builder.Configuration[""Api:BaseUrl""] ?? ""https://localhost:7100"";
-builder.Services.AddHttpClient(""Api"", c => c.BaseAddress = new Uri(apiBase));
+var apiBase = builder.Configuration["Api:BaseUrl"] ?? "https://localhost:7100";
+builder.Services.AddHttpClient("Api", c => c.BaseAddress = new Uri(apiBase));
 builder.Services.AddScoped<ApiClient>();
 builder.Services.AddScoped<SessionState>();
 
@@ -24,11 +24,11 @@ app.UseForwardedHeaders();
 
 if (!app.Environment.IsDevelopment())
 {
-    app.UseExceptionHandler(""/Error"", createScopeForErrors: true);
+    app.UseExceptionHandler("/Error", createScopeForErrors: true);
     app.UseHsts();
 }
-app.UseStatusCodePagesWithReExecute(""/not-found"", createScopeForStatusCodePages: true);
-if (!string.Equals(Environment.GetEnvironmentVariable(""RENDER""), ""true"", StringComparison.OrdinalIgnoreCase))
+app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+if (!string.Equals(Environment.GetEnvironmentVariable("RENDER"), "true", StringComparison.OrdinalIgnoreCase))
     app.UseHttpsRedirection();
 
 app.UseAntiforgery();
