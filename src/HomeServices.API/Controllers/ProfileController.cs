@@ -109,8 +109,20 @@ public class ProfileController : ControllerBase
         var userId = _current.UserId; if (userId == null) return Unauthorized();
         var a = await _db.UserAddresses.FirstOrDefaultAsync(x => x.Id == id && x.UserId == userId);
         if (a == null) return NotFound(ApiResponse<object>.Fail("Address not found."));
+
+        var inUse = await _db.Bookings.AnyAsync(b => b.AddressId == id);
+        if (inUse)
+            return BadRequest(ApiResponse<object>.Fail("This address is linked to existing bookings and cannot be deleted. You can add a new address and set it as default instead."));
+
         _db.UserAddresses.Remove(a);
-        await _db.SaveChangesAsync();
-        return Ok(ApiResponse<object>.Ok(new { deleted = true }));
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            return BadRequest(ApiResponse<object>.Fail("This address cannot be deleted because it is in use."));
+        }
+        return Ok(ApiResponse<object>.Ok(new { deleted = true }, "Address removed."));
     }
 }
