@@ -112,7 +112,16 @@
             </div>
 
             <div class="page-body">
-                @Body
+                @if (_sessionReady)
+                {
+                    @Body
+                }
+                else
+                {
+                    <MudContainer MaxWidth="MaxWidth.Large" Class="py-16 d-flex justify-center">
+                        <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Large" />
+                    </MudContainer>
+                }
             </div>
         </div>
 
@@ -162,7 +171,18 @@
 </MudLayout>
 
 @code {
+    private bool _sessionReady;
+
     protected override void OnInitialized() => Session.Changed += OnChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await Session.RestoreAsync();
+        _sessionReady = true;
+        StateHasChanged();
+    }
+
     public void Dispose() => Session.Changed -= OnChanged;
     private void OnChanged() => InvokeAsync(StateHasChanged);
 

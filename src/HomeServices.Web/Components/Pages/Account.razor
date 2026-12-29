@@ -1,4 +1,4 @@
-@page "/account"
+﻿@page "/account"
 @inject ApiClient Api
 @inject SessionState Session
 @inject ISnackbar Snackbar
@@ -72,7 +72,7 @@
                             </MudSelect>
                         </MudItem>
                         <MudItem xs="12" sm="6">
-                            <MudSelect T="Guid?" Value="addr.LocalityId" Label="Locality" Variant="Variant.Outlined" Margin="Margin.Dense" ValueChanged="OnAddrLocalityChanged">
+                            <MudSelect @key="addr.CityId" T="Guid?" Value="addr.LocalityId" Label="Locality" Variant="Variant.Outlined" Margin="Margin.Dense" ValueChanged="OnAddrLocalityChanged">
                                 <MudSelectItem T="Guid?" Value="@((Guid?)null)">-- Select --</MudSelectItem>
                                 @foreach (var l in localities) { <MudSelectItem T="Guid?" Value="@((Guid?)l.Id)">@l.Name</MudSelectItem> }
                             </MudSelect>
@@ -188,3 +188,4 @@
         Snackbar.Add(r.Success ? "Address removed" : r.Message ?? "Could not remove", r.Success ? Severity.Info : Severity.Error);
     }
 }
+

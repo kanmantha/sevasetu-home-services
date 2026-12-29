@@ -106,6 +106,24 @@ public static class SeedData
         }
         await db.SaveChangesAsync();
 
+        // Deactivate leftover smoke-test cities and blank localities so only real locations appear.
+        var smokeCities = (await db.Cities.ToListAsync())
+            .Where(c => string.Equals(c.Name, "Smoke City", StringComparison.OrdinalIgnoreCase)
+                || c.Slug.StartsWith("smoke", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        foreach (var sc in smokeCities)
+        {
+            sc.IsActive = false;
+            var locs = await db.Localities.Where(l => l.CityId == sc.Id).ToListAsync();
+            foreach (var l in locs) l.IsServiceable = false;
+        }
+        foreach (var l in await db.Localities.ToListAsync())
+        {
+            if (string.IsNullOrWhiteSpace(l.Name) || string.IsNullOrWhiteSpace(l.Pincode))
+                l.IsServiceable = false;
+        }
+        await db.SaveChangesAsync();
+
         // Categories & services
         if (!await db.ServiceCategories.AnyAsync())
         {

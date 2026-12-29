@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.JSInterop;
 using System.Net.Http.Json;
 using System.Text.Json;
 using HomeServices.Shared.Contracts;
@@ -9,6 +10,15 @@ namespace HomeServices.Web.Services;
 
 public class SessionState
 {
+    private const string StorageKey = "sevasetu_session_v1";
+    private static readonly JsonSerializerOptions StorageJsonOpts = new(JsonSerializerDefaults.Web);
+
+    private readonly IJSRuntime _js;
+    private bool _restored;
+    private bool _restoring;
+
+    public SessionState(IJSRuntime js) => _js = js;
+
     public string? AccessToken { get; set; }
     public string? RefreshToken { get; set; }
     public AuthResponse? User { get; set; }
@@ -21,7 +31,77 @@ public class SessionState
     public bool IsCustomer => User?.Role == "Customer";
 
     public event Action? Changed;
-    public void Notify() => Changed?.Invoke();
+
+    public void Notify()
+    {
+        Changed?.Invoke();
+        if (_restored && !_restoring) _ = PersistAsync();
+    }
+
+    public async Task RestoreAsync()
+    {
+        if (_restored) return;
+        _restoring = true;
+        try
+        {
+            var json = await _js.InvokeAsync<string?>("localStorage.getItem", StorageKey);
+            if (!string.IsNullOrWhiteSpace(json))
+            {
+                var snap = JsonSerializer.Deserialize<PersistedSession>(json, StorageJsonOpts);
+                if (snap != null)
+                {
+                    AccessToken = snap.AccessToken;
+                    RefreshToken = snap.RefreshToken;
+                    User = snap.User;
+                    Cart = snap.Cart ?? new List<ServiceDto>();
+                    SelectedCity = snap.SelectedCity;
+                    SelectedLocality = snap.SelectedLocality;
+                }
+            }
+        }
+        catch
+        {
+            // Ignore storage read failures (private browsing, disconnected circuit, etc.)
+        }
+        finally
+        {
+            _restoring = false;
+            _restored = true;
+        }
+        Changed?.Invoke();
+    }
+
+    private async Task PersistAsync()
+    {
+        try
+        {
+            var snap = new PersistedSession
+            {
+                AccessToken = AccessToken,
+                RefreshToken = RefreshToken,
+                User = User,
+                Cart = Cart,
+                SelectedCity = SelectedCity,
+                SelectedLocality = SelectedLocality
+            };
+            var json = JsonSerializer.Serialize(snap, StorageJsonOpts);
+            await _js.InvokeVoidAsync("localStorage.setItem", StorageKey, json);
+        }
+        catch
+        {
+            // Ignore storage write failures during circuit teardown
+        }
+    }
+
+    private sealed class PersistedSession
+    {
+        public string? AccessToken { get; set; }
+        public string? RefreshToken { get; set; }
+        public AuthResponse? User { get; set; }
+        public List<ServiceDto>? Cart { get; set; }
+        public CityDto? SelectedCity { get; set; }
+        public LocalityDto? SelectedLocality { get; set; }
+    }
 }
 
 public class ApiResult<T>
