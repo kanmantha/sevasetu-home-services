@@ -1,4 +1,4 @@
-@page "/checkout"
+﻿@page "/checkout"
 @inject ApiClient Api
 @inject SessionState Session
 @inject ISnackbar Snackbar
@@ -65,7 +65,10 @@
                                 <MudIcon Icon="@(addressId == a.Id ? Icons.Material.Filled.RadioButtonChecked : Icons.Material.Filled.RadioButtonUnchecked)"
                                          Color="@(addressId == a.Id ? Color.Primary : Color.Default)" />
                                 <div>
-                                    <MudText Typo="Typo.body2"><b>@a.Label</b> @(a.IsDefault ? "<span class='pill ml-2'>Default</span>" : "")</MudText>
+                                    <div class="d-flex align-center gap-2">
+                                        <MudText Typo="Typo.body2"><b>@a.Label</b></MudText>
+                                        @if (a.IsDefault) { <span class="pill">Default</span> }
+                                    </div>
                                     <MudText Typo="Typo.caption" Color="Color.Secondary">@a.Line1, @a.LocalityName, @a.CityName @a.Pincode</MudText>
                                 </div>
                             </div>
@@ -79,7 +82,8 @@
                                 <MudItem xs="12" sm="6"><MudTextField T="string" @bind-Value="newAddress.Pincode" Label="Pincode (6 digits)" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
                                 <MudItem xs="12"><MudTextField T="string" @bind-Value="newAddress.Line1" Label="Flat / House No, Street" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
                                 <MudItem xs="12" sm="6">
-                                    <MudSelect T="Guid" @bind-Value="newAddress.CityId" Label="City" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                    <MudSelect T="Guid" Value="newAddress.CityId" Label="City" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                               ValueChanged="OnNewAddressCityChanged">
                                         @foreach (var c in cities)
                                         {
                                             <MudSelectItem T="Guid" Value="@c.Id">@c.Name</MudSelectItem>
@@ -87,7 +91,9 @@
                                     </MudSelect>
                                 </MudItem>
                                 <MudItem xs="12" sm="6">
-                                    <MudSelect T="Guid?" @bind-Value="newAddress.LocalityId" Label="Locality" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                    <MudSelect T="Guid?" Value="newAddress.LocalityId" Label="Locality" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                               ValueChanged="OnNewAddressLocalityChanged"
+                                               Disabled="@(localities.Count == 0)" HelperText="@(localities.Count == 0 ? "No localities configured for this city yet." : null)">
                                         <MudSelectItem T="Guid?" Value="@((Guid?)null)">-- Select --</MudSelectItem>
                                         @foreach (var l in localities)
                                         {
@@ -208,8 +214,16 @@
     {
         var c = await Api.Cities();
         cities = c.Data ?? new();
-        if (Session.SelectedCity != null) await LoadLocalities(Session.SelectedCity.Id);
-        else if (cities.Count > 0) await LoadLocalities(cities[0].Id);
+        var initialCity = Session.SelectedCity?.Id
+            ?? cities.FirstOrDefault(ct => ct.Name == "Khammam")?.Id
+            ?? cities.FirstOrDefault()?.Id;
+        if (initialCity.HasValue)
+        {
+            newAddress = newAddress with { CityId = initialCity.Value };
+            await LoadLocalities(initialCity.Value);
+            var first = localities.FirstOrDefault();
+            if (first != null) newAddress = newAddress with { LocalityId = first.Id, Pincode = first.Pincode };
+        }
         if (Session.IsAuthenticated) await LoadAddresses();
     }
 
@@ -217,6 +231,24 @@
     {
         var r = await Api.Localities(cityId);
         localities = r.Data ?? new();
+    }
+
+    private void OnNewAddressLocalityChanged(Guid? localityId)
+    {
+        newAddress = newAddress with { LocalityId = localityId };
+        var match = localities.FirstOrDefault(l => l.Id == localityId);
+        if (match != null) newAddress = newAddress with { Pincode = match.Pincode };
+    }
+
+    private async Task OnNewAddressCityChanged(Guid cityId)
+    {
+        newAddress = newAddress with { CityId = cityId, LocalityId = null, Pincode = "" };
+        await LoadLocalities(cityId);
+        var first = localities.FirstOrDefault();
+        if (first != null)
+        {
+            newAddress = newAddress with { LocalityId = first.Id, Pincode = first.Pincode };
+        }
     }
 
     private async Task LoadAddresses()
@@ -315,3 +347,5 @@
         Nav.NavigateTo($"/bookings/{booking.Id}");
     }
 }
+
+

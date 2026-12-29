@@ -59,6 +59,53 @@ public static class SeedData
             await db.SaveChangesAsync();
         }
 
+        // Idempotent locality seeding for all launch cities (also fills cities seeded before localities existed).
+        var localitySeed = new (string CitySlug, string Name, string Slug, string Pincode, decimal Lat, decimal Lng)[]
+        {
+            ("khammam", "Mamillagudem", "mamillagudem", "507001", 17.25m, 80.15m),
+            ("khammam", "Wyra Road", "wyra-road", "507002", 17.24m, 80.14m),
+            ("khammam", "Khanapuram Haveli", "khanapuram-haveli", "507002", 17.26m, 80.16m),
+            ("khammam", "Balasamudram", "balasamudram", "507003", 17.23m, 80.17m),
+            ("warangal", "Hanamkonda Chowrastha", "hanamkonda-chowrastha", "506001", 18.01m, 79.56m),
+            ("warangal", "Kazipet", "kazipet", "506003", 17.97m, 79.50m),
+            ("warangal", "Subedari", "subedari", "506001", 18.00m, 79.55m),
+            ("hanamkonda", "Hanamkonda Chowrastha", "hanamkonda-chowrastha-hk", "506001", 18.01m, 79.56m),
+            ("hanamkonda", "Kakatiya University Road", "kakatiya-university-road", "506009", 18.02m, 79.58m),
+            ("hanamkonda", "Bhagath Nagar", "bhagath-nagar-hk", "506001", 17.99m, 79.57m),
+            ("karimnagar", "Karimnagar Town", "karimnagar-town", "505001", 18.44m, 79.13m),
+            ("karimnagar", "Mukhraopally", "mukhraopally", "505001", 18.45m, 79.12m),
+            ("karimnagar", "Chintakunta", "chintakunta-knr", "505001", 18.43m, 79.11m),
+            ("nizamabad", "Nizamabad Town", "nizamabad-town", "503001", 18.67m, 78.09m),
+            ("nizamabad", "Armoor Road", "armoor-road", "503003", 18.69m, 78.10m),
+            ("nizamabad", "Bodhan Road", "bodhan-road", "503185", 18.66m, 78.07m),
+            ("suryapet", "Suryapet Town", "suryapet-town", "508213", 17.14m, 79.62m),
+            ("suryapet", "Kodad Road", "kodad-road", "508206", 17.12m, 79.64m),
+            ("suryapet", "Huzurnagar Road", "huzurnagar-road", "508204", 17.13m, 79.60m),
+            ("mahabubabad", "Mahabubabad Town", "mahabubabad-town", "506101", 17.60m, 80.00m),
+            ("mahabubabad", "Kesamudram Road", "kesamudram-road", "506103", 17.58m, 80.02m),
+            ("mahabubabad", "Maripeda Road", "maripeda-road", "506105", 17.61m, 79.99m),
+            ("kothagudem", "Kothagudem Town", "kothagudem-town", "507101", 17.55m, 80.62m),
+            ("kothagudem", "Yellandu Road", "yellandu-road", "507123", 17.52m, 80.60m),
+            ("kothagudem", "Paloncha Road", "paloncha-road", "507115", 17.53m, 80.63m),
+        };
+        foreach (var group in localitySeed.GroupBy(x => x.CitySlug))
+        {
+            var city = await db.Cities.FirstOrDefaultAsync(c => c.Slug == group.Key);
+            if (city == null) continue;
+            foreach (var item in group)
+            {
+                if (!await db.Localities.AnyAsync(l => l.CityId == city.Id && l.Slug == item.Slug))
+                {
+                    db.Localities.Add(new Locality
+                    {
+                        CityId = city.Id, Name = item.Name, Slug = item.Slug,
+                        Pincode = item.Pincode, Latitude = item.Lat, Longitude = item.Lng
+                    });
+                }
+            }
+        }
+        await db.SaveChangesAsync();
+
         // Categories & services
         if (!await db.ServiceCategories.AnyAsync())
         {

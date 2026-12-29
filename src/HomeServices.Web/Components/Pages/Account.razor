@@ -67,12 +67,12 @@
                         <MudItem xs="12" sm="6"><MudTextField T="string" @bind-Value="addr.Pincode" Label="Pincode" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
                         <MudItem xs="12"><MudTextField T="string" @bind-Value="addr.Line1" Label="House / Street" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
                         <MudItem xs="12" sm="6">
-                            <MudSelect T="Guid" @bind-Value="addr.CityId" Label="City" Variant="Variant.Outlined" Margin="Margin.Dense">
+                            <MudSelect T="Guid" Value="addr.CityId" Label="City" Variant="Variant.Outlined" Margin="Margin.Dense" ValueChanged="OnAddrCityChanged">
                                 @foreach (var c in cities) { <MudSelectItem T="Guid" Value="@c.Id">@c.Name</MudSelectItem> }
                             </MudSelect>
                         </MudItem>
                         <MudItem xs="12" sm="6">
-                            <MudSelect T="Guid?" @bind-Value="addr.LocalityId" Label="Locality" Variant="Variant.Outlined" Margin="Margin.Dense">
+                            <MudSelect T="Guid?" Value="addr.LocalityId" Label="Locality" Variant="Variant.Outlined" Margin="Margin.Dense" ValueChanged="OnAddrLocalityChanged">
                                 <MudSelectItem T="Guid?" Value="@((Guid?)null)">-- Select --</MudSelectItem>
                                 @foreach (var l in localities) { <MudSelectItem T="Guid?" Value="@((Guid?)l.Id)">@l.Name</MudSelectItem> }
                             </MudSelect>
@@ -118,6 +118,30 @@
 
             await LoadAddresses();
         }
+
+        if (addr.CityId == Guid.Empty && cities.Count > 0)
+        {
+            var defaultCity = cities.FirstOrDefault(c => c.Name == "Khammam") ?? cities.First();
+            addr = addr with { CityId = defaultCity.Id };
+            await LoadLocalities(defaultCity.Id);
+            var first = localities.FirstOrDefault();
+            if (first != null) addr = addr with { LocalityId = first.Id, Pincode = first.Pincode };
+        }
+    }
+
+    private async Task OnAddrCityChanged(Guid cityId)
+    {
+        addr = addr with { CityId = cityId, LocalityId = null, Pincode = "" };
+        await LoadLocalities(cityId);
+        var first = localities.FirstOrDefault();
+        if (first != null) addr = addr with { LocalityId = first.Id, Pincode = first.Pincode };
+    }
+
+    private void OnAddrLocalityChanged(Guid? localityId)
+    {
+        addr = addr with { LocalityId = localityId };
+        var match = localities.FirstOrDefault(l => l.Id == localityId);
+        if (match != null) addr = addr with { Pincode = match.Pincode };
     }
 
     private async Task LoadLocalities(Guid id) => localities = (await Api.Localities(id)).Data ?? new();
