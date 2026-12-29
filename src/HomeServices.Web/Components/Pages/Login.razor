@@ -10,11 +10,18 @@
     <div class="text-center mb-6">
         <span class="brand-mark" style="width:48px;height:48px;font-size:1.5rem;">S</span>
         <MudText Typo="Typo.h4" Class="mt-3"><b>Welcome to SevaSetu</b></MudText>
-        <MudText Typo="Typo.body2" Color="Color.Secondary">Sign in to book services or manage your professional account</MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary">Sign in to book services, manage jobs, or access the admin console</MudText>
     </div>
 
+    @if (role?.Equals("Admin", StringComparison.OrdinalIgnoreCase) == true && !Session.IsAdmin)
+    {
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4">
+            <b>Admin sign-in</b> — use the pre-filled admin credentials below, or click <b>Sign in as Admin</b> for one-click access.
+        </MudAlert>
+    }
+
     <MudPaper Class="pa-6" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:20px;">
-        <MudTabs Elevation="0" Rounded="true" Centered="true" ActivePanelIndexChanged="OnTabChanged">
+        <MudTabs @bind-ActivePanelIndex="tab" Elevation="0" Rounded="true" Centered="true">
             <MudTabPanel Text="Login" />
             <MudTabPanel Text="Create account" />
             <MudTabPanel Text="Mobile OTP" />
@@ -26,12 +33,51 @@
         {
             <MudTextField T="string" @bind-Value="loginId" Label="Email or mobile number" Variant="Variant.Outlined" Class="mb-4" />
             <MudTextField T="string" @bind-Value="password" Label="Password" Variant="Variant.Outlined"
-                          InputType="InputType.Password" Class="mb-4" />
+                          InputType="InputType.Password" Class="mb-4" OnKeyDown="OnPasswordKeyDown" />
             <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Size="Size.Large"
                        Disabled="busy" OnClick="DoLogin">@(busy ? "Signing in…" : "Login")</MudButton>
-            <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-4">
-                Demo logins — Customer: customer@sevasetu.local / Customer@12345 · Professional: pro@sevasetu.local / Pro@12345
+
+            <MudDivider Class="my-5" />
+            <MudText Typo="Typo.subtitle2" Class="mb-1"><b>Demo accounts — one-click sign in</b></MudText>
+            <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mb-3">
+                Click a role below to fill &amp; sign in immediately with a demo account.
             </MudText>
+
+            <div class="d-flex flex-column gap-2">
+                <MudPaper Class="pa-3" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:12px;background:#FAF9FF;">
+                    <div class="d-flex justify-space-between align-center flex-wrap gap-2">
+                        <div>
+                            <MudText Typo="Typo.body2"><b>Customer</b> · @DemoAccounts.CustomerEmail</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Password: @DemoAccounts.CustomerPassword</MudText>
+                        </div>
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                                   Disabled="busy" OnClick="@(() => QuickLogin("Customer"))">Sign in as Customer</MudButton>
+                    </div>
+                </MudPaper>
+
+                <MudPaper Class="pa-3" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:12px;background:#FAF9FF;">
+                    <div class="d-flex justify-space-between align-center flex-wrap gap-2">
+                        <div>
+                            <MudText Typo="Typo.body2"><b>Professional</b> · @DemoAccounts.ProfessionalEmail</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Password: @DemoAccounts.ProfessionalPassword</MudText>
+                        </div>
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                                   Disabled="busy" OnClick="@(() => QuickLogin("Professional"))">Sign in as Professional</MudButton>
+                    </div>
+                </MudPaper>
+
+                <MudPaper Class="pa-3" Elevation="0" Style="border:1px solid #CFC8F7;border-radius:12px;background:#F4F1FF;">
+                    <div class="d-flex justify-space-between align-center flex-wrap gap-2">
+                        <div>
+                            <MudText Typo="Typo.body2"><b>Admin</b> · @DemoAccounts.AdminEmail</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Password: @DemoAccounts.AdminPassword</MudText>
+                        </div>
+                        <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.AdminPanelSettings"
+                                   Disabled="busy" OnClick="@(() => QuickLogin("Admin"))">Sign in as Admin</MudButton>
+                    </div>
+                </MudPaper>
+            </div>
         }
         else if (tab == 1)
         {
@@ -72,10 +118,41 @@
 
     protected override void OnInitialized()
     {
-        if (role == "Professional") reg = reg with { Role = "Professional" };
+        if (role?.Equals("Professional", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            reg = reg with { Role = "Professional" };
+        }
+        ApplyRolePrefill();
     }
 
-    private void OnTabChanged(int index) => tab = index;
+    private void ApplyRolePrefill()
+    {
+        if (role?.Equals("Admin", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            tab = 0;
+            loginId = DemoAccounts.AdminEmail;
+            password = DemoAccounts.AdminPassword;
+        }
+    }
+
+    private async Task OnPasswordKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !busy) await DoLogin();
+    }
+
+    private async Task QuickLogin(string which)
+    {
+        var (email, pass) = which switch
+        {
+            "Admin" => (DemoAccounts.AdminEmail, DemoAccounts.AdminPassword),
+            "Professional" => (DemoAccounts.ProfessionalEmail, DemoAccounts.ProfessionalPassword),
+            _ => (DemoAccounts.CustomerEmail, DemoAccounts.CustomerPassword)
+        };
+        loginId = email;
+        password = pass;
+        tab = 0;
+        await DoLogin();
+    }
 
     private async Task DoLogin()
     {
@@ -83,7 +160,7 @@
         var r = await Api.Login(loginId, password);
         busy = false;
         if (!r.Success) { Snackbar.Add(r.Message ?? "Login failed", Severity.Error); return; }
-        Snackbar.Add("Welcome back!", Severity.Success);
+        Snackbar.Add($"Welcome back, {r.Data?.FullName ?? "there"}!", Severity.Success);
         NavigateHome();
     }
 

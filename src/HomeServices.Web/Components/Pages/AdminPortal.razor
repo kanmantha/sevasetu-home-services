@@ -12,7 +12,40 @@
 
     @if (!Session.IsAdmin)
     {
-        <MudAlert Severity="Severity.Info">Admin role required. <MudLink Href="/login">Sign in as admin</MudLink></MudAlert>
+        <MudPaper Class="pa-6" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:18px;max-width:640px;">
+            <div class="d-flex align-center gap-3 mb-3">
+                <MudIcon Icon="@Icons.Material.Filled.AdminPanelSettings" Color="Color.Primary" Size="Size.Large" />
+                <MudText Typo="Typo.h6"><b>Admin sign-in required</b></MudText>
+            </div>
+            @if (Session.IsAuthenticated)
+            {
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+                    You are currently signed in as <b>@(Session.User?.Role)</b> (@Session.User?.Email). Switch to the admin account below to open the admin console.
+                </MudText>
+            }
+            else
+            {
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+                    Use an admin account to manage bookings, verify professionals, edit catalog and view reports.
+                </MudText>
+            }
+
+            <MudPaper Class="pa-4 mb-4" Elevation="0" Style="background:#F4F1FF;border-radius:12px;border:1px solid #CFC8F7;">
+                <MudText Typo="Typo.body2"><b>Admin email:</b> @DemoAccounts.AdminEmail</MudText>
+                <MudText Typo="Typo.body2"><b>Admin password:</b> @DemoAccounts.AdminPassword</MudText>
+            </MudPaper>
+
+            <div class="d-flex gap-2 flex-wrap">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large"
+                           StartIcon="@Icons.Material.Filled.Login"
+                           Disabled="adminLoginBusy" OnClick="SignInAdminDemo">
+                    @(adminLoginBusy ? "Signing in…" : "Sign in as Admin (one-click demo)")
+                </MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Large" Href="/login?role=Admin">
+                    Open login page
+                </MudButton>
+            </div>
+        </MudPaper>
     }
     else
     {
@@ -275,6 +308,21 @@
     private List<ProRow> pros = new();
     private List<DocRow> docs = new();
     private string statusFilter = "";
+    private bool adminLoginBusy;
+
+    private async Task SignInAdminDemo()
+    {
+        adminLoginBusy = true;
+        var r = await Api.Login(DemoAccounts.AdminEmail, DemoAccounts.AdminPassword);
+        adminLoginBusy = false;
+        if (!r.Success || !Session.IsAdmin)
+        {
+            Snackbar.Add(r.Message ?? "Admin sign-in failed", Severity.Error);
+            return;
+        }
+        Snackbar.Add("Signed in as Admin", Severity.Success);
+        await LoadAll();
+    }
 
     private CreateCategoryRequest cat = new("", "", "", null, null, 0, null, true);
     private CreateServiceRequest svc = new(Guid.Empty, "", "", "", "", 499m, 60, 15m, 18m, true, false, null);
