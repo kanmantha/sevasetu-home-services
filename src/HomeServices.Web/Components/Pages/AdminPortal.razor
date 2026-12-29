@@ -86,7 +86,7 @@
                                     <div class="d-flex justify-space-between align-center">
                                         <div>
                                             <MudText Typo="Typo.body1"><b>@p.Name</b></MudText>
-                                            <MudText Typo="Typo.caption" Color="Color.Secondary">@p.City · @p.KycStatus · ★ @p.Rating</MudText>
+                                            <MudText Typo="Typo.caption" Color="Color.Secondary">@p.City · KYC: @(string.IsNullOrWhiteSpace(p.KycStatus) ? "Pending" : p.KycStatus) · ★ @p.Rating.ToString("0.0")</MudText>
                                         </div>
                                         <div class="d-flex gap-1">
                                             <MudChip T="string" Size="Size.Small" Color="@(p.Approved ? Color.Success : Color.Warning)">@(p.Approved ? "Approved" : "Pending")</MudChip>

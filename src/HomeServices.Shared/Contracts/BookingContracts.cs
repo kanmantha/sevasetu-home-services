@@ -11,7 +11,7 @@ public record CreateBookingRequest(
     IReadOnlyList<BookingItemRequest> Items,
     string PaymentMethod);
 
-public record BookingSummaryDto(Guid Id, string BookingNumber, string Status, DateOnly ScheduledDate, TimeOnly ScheduledStartTime, decimal TotalAmount, string Currency, string? ServiceName, string? CityName);
+public record BookingSummaryDto(Guid Id, string BookingNumber, string Status, DateOnly ScheduledDate, TimeOnly ScheduledStartTime, decimal TotalAmount, string Currency, string? ServiceName, string? CityName, decimal? ProfessionalEarningAmount = null);
 public record BookingDetailDto(
     Guid Id,
     string BookingNumber,

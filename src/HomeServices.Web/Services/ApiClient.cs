@@ -296,6 +296,9 @@ public class ApiClient
         SendAsync<object>(HttpMethod.Put, "api/v1/professionals/me/availability", new { status, slots });
     public Task<ApiResult<object>> AddServiceArea(Guid cityId, Guid? localityId, string? pincode) =>
         SendAsync<object>(HttpMethod.Post, "api/v1/professionals/me/service-areas", new { cityId, localityId, pincode });
+    public Task<ApiResult<JsonElement>> MyServiceAreas() => SendAsync<JsonElement>(HttpMethod.Get, "api/v1/professionals/me/service-areas");
+    public Task<ApiResult<object>> DeleteServiceArea(Guid id) =>
+        SendAsync<object>(HttpMethod.Delete, $"api/v1/professionals/me/service-areas/{id}");
     public Task<ApiResult<object>> ApproveProfessional(Guid id) => SendAsync<object>(HttpMethod.Post, $"api/v1/professionals/{id}/approve");
     public Task<ApiResult<object>> SuspendProfessional(Guid id) => SendAsync<object>(HttpMethod.Post, $"api/v1/professionals/{id}/suspend");
     public Task<ApiResult<object>> SubmitReview(Guid bookingId, int rating, string? comment) =>
@@ -329,20 +332,44 @@ public class ApiClient
     {
         try
         {
-            using var c = Client();
-            using var content = new MultipartFormDataContent();
-            content.Add(new StringContent(documentType), "documentType");
-            await using var stream = file.OpenReadStream(5 * 1024 * 1024);
-            var fileContent = new StreamContent(stream);
-            fileContent.Headers.ContentType = new MediaTypeHeaderValue(file.ContentType);
-            content.Add(fileContent, "file", Path.GetFileName(file.Name));
-            using var resp = await c.PostAsync("api/v1/professionals/me/documents/upload", content);
-            var text = await resp.Content.ReadAsStringAsync();
-            using var doc = JsonDocument.Parse(text);
-            var root = doc.RootElement;
-            bool ok = resp.IsSuccessStatusCode && root.TryGetProperty("success", out var s) && s.GetBoolean();
-            string? msg = root.TryGetProperty("message", out var m) ? m.GetString() : null;
-            return new ApiResult<object> { Success = ok, Message = msg, StatusCode = resp.StatusCode };
+            byte[] bytes;
+            await using (var stream = file.OpenReadStream(5 * 1024 * 1024))
+            {
+                using var ms = new MemoryStream();
+                await stream.CopyToAsync(ms);
+                bytes = ms.ToArray();
+            }
+
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                using var c = Client();
+                using var content = new MultipartFormDataContent();
+                content.Add(new StringContent(documentType), "documentType");
+                using var fileContent = new ByteArrayContent(bytes);
+                fileContent.Headers.ContentType = new MediaTypeHeaderValue(
+                    string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType);
+                content.Add(fileContent, "file", Path.GetFileName(file.Name));
+
+                using var resp = await c.PostAsync("api/v1/professionals/me/documents/upload", content);
+                var text = await resp.Content.ReadAsStringAsync();
+
+                if (resp.StatusCode == HttpStatusCode.Unauthorized && attempt == 0)
+                {
+                    if (await TryRefreshAsync()) continue;
+                    return new ApiResult<object> { Success = false, Message = "Session expired. Please log in again.", StatusCode = HttpStatusCode.Unauthorized };
+                }
+
+                if (string.IsNullOrWhiteSpace(text))
+                    return new ApiResult<object> { Success = resp.IsSuccessStatusCode, StatusCode = resp.StatusCode, Message = resp.IsSuccessStatusCode ? "Uploaded" : $"Upload failed ({(int)resp.StatusCode})." };
+
+                using var doc = JsonDocument.Parse(text);
+                var root = doc.RootElement;
+                bool ok = resp.IsSuccessStatusCode && root.TryGetProperty("success", out var s) && s.GetBoolean();
+                string? msg = root.TryGetProperty("message", out var m) ? m.GetString() : null;
+                return new ApiResult<object> { Success = ok, Message = msg, StatusCode = resp.StatusCode };
+            }
+
+            return new ApiResult<object> { Success = false, Message = "Upload failed.", StatusCode = HttpStatusCode.ServiceUnavailable };
         }
         catch (Exception ex)
         {

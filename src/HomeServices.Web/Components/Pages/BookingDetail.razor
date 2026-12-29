@@ -7,7 +7,7 @@
 <PageTitle>Booking @Id — SevaSetu</PageTitle>
 
 <MudContainer MaxWidth="MaxWidth.Medium" Class="py-8">
-    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack" Href="/bookings" Class="mb-4">Back to bookings</MudButton>
+    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack" Href="@BackHref" Class="mb-4">@BackLabel</MudButton>
 
     @if (!Session.IsAuthenticated)
     {
@@ -28,7 +28,7 @@
                 <MudText Typo="Typo.h4"><b>@detail.BookingNumber</b></MudText>
                 <MudText Typo="Typo.body2" Color="Color.Secondary">@detail.CityName @(detail.LocalityName != null ? $"· {detail.LocalityName}" : "")</MudText>
             </div>
-            <MudChip T="string" Color="@StatusColor(detail.Status)">@detail.Status</MudChip>
+            <MudChip T="string" Color="@StatusText.ChipColor(detail.Status)">@StatusText.Label(detail.Status)</MudChip>
         </div>
 
         <MudGrid Spacing="4">
@@ -64,7 +64,7 @@
                     {
                         <div class="timeline-item mb-4">
                             <span class="timeline-dot"></span>
-                            <MudText Typo="Typo.body2"><b>@h.ToStatus</b> @(h.Notes != null ? $"— {h.Notes}" : "")</MudText>
+                            <MudText Typo="Typo.body2"><b>@StatusText.Label(h.ToStatus)</b> @(h.Notes != null ? $"— {h.Notes}" : "")</MudText>
                             <MudText Typo="Typo.caption" Color="Color.Secondary">@h.ChangedAtUtc.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")</MudText>
                         </div>
                     }
@@ -74,25 +74,72 @@
             <MudItem xs="12" md="5">
                 <div class="summary-box pa-5 sticky" style="top:90px;">
                     <MudText Typo="Typo.h6" Class="mb-3"><b>Actions</b></MudText>
-                    @if (detail.Status == "Pending")
+
+                    @if (Session.IsProfessional)
                     {
-                        <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" OnClick="PayOnline">Complete online payment</MudButton>
+                        var actions = StatusText.NextActions(detail.Status);
+                        @if (actions.Length > 0)
+                        {
+                            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">Update the job status as you progress:</MudText>
+                            @foreach (var next in actions)
+                            {
+                                var action = next;
+                                <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mb-2"
+                                           Disabled="statusBusy" OnClick="@(() => UpdateStatus(action.Status))">
+                                    @action.Label
+                                </MudButton>
+                            }
+                        }
+                        else if (StatusText.IsCompleted(detail.Status))
+                        {
+                            <MudAlert Severity="Severity.Success" Dense="true">Job completed. Thank you for your service!</MudAlert>
+                        }
+                        else
+                        {
+                            <MudAlert Severity="Severity.Info" Dense="true">No action needed right now. Admin or the customer will update this booking.</MudAlert>
+                        }
+                        <MudDivider Class="my-4" />
+                        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block">Customer</MudText>
+                        <MudText Typo="Typo.body2" Class="mb-2"><b>@detail.CustomerName</b></MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block">Service address</MudText>
+                        <MudText Typo="Typo.body2">@detail.AddressLine</MudText>
                     }
-                    @if (detail.Status is "Pending" or "Confirmed" or "ProfessionalAssigned")
+                    else if (Session.IsAdmin)
                     {
-                        <MudButton Variant="Variant.Outlined" Color="Color.Error" FullWidth="true" Class="mt-3" OnClick="Cancel">Cancel booking</MudButton>
+                        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">Use the Admin console to assign professionals, update status or process refunds.</MudAlert>
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Href="/admin">Open admin console</MudButton>
                     }
-                    @if (detail.Status is "JobCompleted" or "PaymentCompleted" or "Closed")
+                    else
                     {
-                        <MudText Typo="Typo.subtitle1" Class="mb-2"><b>Rate your experience</b></MudText>
-                        <MudRating @bind-SelectedValue="rating" Size="Size.Large" Class="mb-3" />
-                        <MudTextField T="string" @bind-Value="reviewComment" Label="Tell us more (optional)" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                        <MudButton Variant="Variant.Filled" Color="Color.Secondary" FullWidth="true" Class="mt-3" OnClick="SubmitReview">Submit review</MudButton>
+                        @if (detail.Status == "Pending")
+                        {
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" OnClick="PayOnline">Complete online payment</MudButton>
+                        }
+                        @if (detail.Status is "Pending" or "Confirmed" or "ProfessionalAssigned")
+                        {
+                            <MudButton Variant="Variant.Outlined" Color="Color.Error" FullWidth="true" Class="mt-3" OnClick="Cancel">Cancel booking</MudButton>
+                        }
+                        @if (StatusText.IsCompleted(detail.Status))
+                        {
+                            @if (alreadyReviewed)
+                            {
+                                <MudAlert Severity="Severity.Success" Dense="true">Thanks! You have already reviewed this service.</MudAlert>
+                            }
+                            else
+                            {
+                                <MudText Typo="Typo.subtitle1" Class="mb-2"><b>Rate your experience</b></MudText>
+                                <MudRating @bind-SelectedValue="rating" Size="Size.Large" Class="mb-3" />
+                                <MudTextField T="string" @bind-Value="reviewComment" Label="Tell us more (optional)" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                <MudButton Variant="Variant.Filled" Color="Color.Secondary" FullWidth="true" Class="mt-3" OnClick="SubmitReview">Submit review</MudButton>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-2">Your feedback helps other neighbours choose confidently.</MudText>
+                            }
+                        }
+                        @if (StatusText.IsActive(detail.Status))
+                        {
+                            <MudText Typo="Typo.body2" Color="Color.Secondary">Your booking is confirmed. We'll notify you as your professional heads over.</MudText>
+                        }
                     }
-                    @if (!alreadyReviewed && detail.Status is "JobCompleted" or "PaymentCompleted" or "Closed")
-                    {
-                        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-2">Your feedback helps other neighbours choose confidently.</MudText>
-                    }
+
                     <MudDivider Class="my-4" />
                     <MudText Typo="Typo.caption" Color="Color.Secondary">Need help? <MudLink Href="/support">Raise a support ticket</MudLink></MudText>
                 </div>
@@ -105,9 +152,13 @@
     [Parameter] public Guid Id { get; set; }
     private BookingDetailDto? detail;
     private bool loading = true;
+    private bool statusBusy;
     private bool alreadyReviewed;
     private int rating = 5;
     private string? reviewComment;
+
+    private string BackHref => Session.IsProfessional ? "/professional" : Session.IsAdmin ? "/admin" : "/bookings";
+    private string BackLabel => Session.IsProfessional ? "Back to dashboard" : Session.IsAdmin ? "Back to admin console" : "Back to bookings";
 
     protected override async Task OnInitializedAsync()
     {
@@ -115,10 +166,27 @@
         {
             var r = await Api.Booking(Id);
             detail = r.Data;
-            var rev = await Api.MyReviews();
-            alreadyReviewed = rev.Data?.Any(x => x.BookingId == Id) ?? false;
+            if (Session.IsCustomer)
+            {
+                var rev = await Api.MyReviews();
+                alreadyReviewed = rev.Data?.Any(x => x.BookingId == Id) ?? false;
+            }
         }
         loading = false;
+    }
+
+    private async Task UpdateStatus(string status)
+    {
+        statusBusy = true;
+        var r = await Api.UpdateBookingStatus(Id, status, "Updated by professional");
+        statusBusy = false;
+        Snackbar.Add(r.Success ? $"Updated: {StatusText.Label(status)}" : r.Message ?? "Status update failed",
+            r.Success ? Severity.Success : Severity.Error);
+        if (r.Success)
+        {
+            var d = await Api.Booking(Id);
+            detail = d.Data;
+        }
     }
 
     private async Task PayOnline()
@@ -147,12 +215,4 @@
         Snackbar.Add(r.Success ? "Thank you for your review!" : r.Message ?? "Could not submit review", r.Success ? Severity.Success : Severity.Error);
         alreadyReviewed = r.Success;
     }
-
-    private static Color StatusColor(string status) => status switch
-    {
-        "JobCompleted" or "PaymentCompleted" or "Closed" => Color.Success,
-        "Cancelled" or "Rejected" or "Refunded" => Color.Error,
-        "Pending" or "RefundPending" => Color.Warning,
-        _ => Color.Primary
-    };
 }

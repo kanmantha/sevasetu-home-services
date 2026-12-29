@@ -55,8 +55,9 @@ public class BookingsController : ControllerBase
             q = q.Where(b => b.CustomerUserId == userId);
         }
 
+        var isProRole = role == "Professional";
         var list = await q.OrderByDescending(b => b.CreatedAtUtc).Take(100)
-            .Select(b => new BookingSummaryDto(b.Id, b.BookingNumber, b.Status.ToString(), b.ScheduledDate, b.ScheduledStartTime, b.TotalAmount, b.Currency, b.Items.Select(i => i.Service.Name).FirstOrDefault(), b.City.Name))
+            .Select(b => new BookingSummaryDto(b.Id, b.BookingNumber, b.Status.ToString(), b.ScheduledDate, b.ScheduledStartTime, b.TotalAmount, b.Currency, b.Items.Select(i => i.Service.Name).FirstOrDefault(), b.City.Name, isProRole ? b.ProfessionalEarningAmount : null))
             .ToListAsync();
         return Ok(ApiResponse<IReadOnlyList<BookingSummaryDto>>.Ok(list));
     }
@@ -128,15 +129,35 @@ public class BookingsController : ControllerBase
             // professionals can only move forward through allowed statuses
             var allowed = new[] { BookingStatus.ProfessionalOnTheWay, BookingStatus.Arrived, BookingStatus.JobStarted, BookingStatus.JobCompleted };
             if (!allowed.Contains(to)) return BadRequest(ApiResponse<object>.Fail("Professionals cannot set this status."));
+            if (b.Status is BookingStatus.JobCompleted or BookingStatus.PaymentCompleted or BookingStatus.Closed or BookingStatus.Cancelled or BookingStatus.Rejected)
+                return BadRequest(ApiResponse<object>.Fail("This job is already finished and cannot change status."));
+            if ((int)to <= (int)b.Status)
+                return BadRequest(ApiResponse<object>.Fail("Job status can only move forward."));
         }
 
         var from = b.Status;
         b.Status = to;
         _db.BookingStatusHistories.Add(new BookingStatusHistory { BookingId = b.Id, FromStatus = from, ToStatus = to, Notes = req.Notes, ChangedByUserId = userId, ChangedAtUtc = DateTime.UtcNow });
         await _db.SaveChangesAsync();
-        await _notifications.NotifyUserAsync(b.CustomerUserId, "Booking update", $"Booking {b.BookingNumber} is now {to}.", "Booking", "Booking", b.Id);
+        await _notifications.NotifyUserAsync(b.CustomerUserId, "Booking update", $"Booking {b.BookingNumber}: {FriendlyStatus(to)}", "Booking", "Booking", b.Id);
         return Ok(ApiResponse<object>.Ok(new { status = b.Status.ToString() }, "Status updated."));
     }
+
+    private static string FriendlyStatus(BookingStatus status) => status switch
+    {
+        BookingStatus.Pending => "Pending confirmation",
+        BookingStatus.Confirmed => "Confirmed",
+        BookingStatus.ProfessionalAssigned => "Professional assigned",
+        BookingStatus.ProfessionalOnTheWay => "Professional is on the way",
+        BookingStatus.Arrived => "Professional has arrived",
+        BookingStatus.JobStarted => "Job in progress",
+        BookingStatus.JobCompleted => "Job marked completed",
+        BookingStatus.PaymentCompleted => "Payment completed",
+        BookingStatus.Closed => "Closed",
+        BookingStatus.Cancelled => "Cancelled",
+        BookingStatus.Rejected => "Rejected",
+        _ => status.ToString()
+    };
 
     private static BookingDetailDto MapDetail(Booking b)
     {

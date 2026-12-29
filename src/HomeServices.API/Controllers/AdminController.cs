@@ -88,7 +88,7 @@ public class AdminController : ControllerBase
         if (status == "approved") q = q.Where(p => p.IsApproved);
         if (status == "suspended") q = q.Where(p => p.IsSuspended);
         var list = await q.OrderByDescending(p => p.CreatedAtUtc).Take(200)
-            .Select(p => new { p.Id, p.User.FullName, p.User.Email, p.User.PhoneNumber, City = p.HomeCity != null ? p.HomeCity.Name : null, p.IsApproved, p.IsSuspended, p.KycStatus, p.AverageRating, p.ReviewCount })
+            .Select(p => new { p.Id, p.User.FullName, p.User.Email, p.User.PhoneNumber, City = p.HomeCity != null ? p.HomeCity.Name : null, p.IsApproved, p.IsSuspended, KycStatus = p.KycStatus.ToString(), p.AverageRating, p.ReviewCount })
             .ToListAsync();
         return Ok(ApiResponse<object>.Ok(list));
     }

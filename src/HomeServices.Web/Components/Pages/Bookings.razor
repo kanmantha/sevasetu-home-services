@@ -3,15 +3,24 @@
 @inject SessionState Session
 @inject ISnackbar Snackbar
 
-<PageTitle>My bookings — SevaSetu</PageTitle>
+<PageTitle>@(Session.IsProfessional ? "Assigned jobs" : "My bookings") — SevaSetu</PageTitle>
 
 <MudContainer MaxWidth="MaxWidth.Large" Class="py-8">
-    <div class="d-flex align-center justify-space-between mb-6">
+    <div class="d-flex align-center justify-space-between flex-wrap gap-3 mb-6">
         <div>
-            <MudText Typo="Typo.h3"><b>My bookings</b></MudText>
-            <MudText Typo="Typo.body2" Color="Color.Secondary">Track, manage and review your service requests</MudText>
+            <MudText Typo="Typo.h3"><b>@(Session.IsProfessional ? "Assigned jobs" : "My bookings")</b></MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                @(Session.IsProfessional ? "Jobs assigned to you — update progress from your dashboard or booking details" : "Track, manage and review your service requests")
+            </MudText>
         </div>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/services">Book a service</MudButton>
+        @if (Session.IsProfessional)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/professional">Open dashboard</MudButton>
+        }
+        else if (Session.IsCustomer)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/services">Book a service</MudButton>
+        }
     </div>
 
     @if (!Session.IsAuthenticated)
@@ -26,9 +35,18 @@
     {
         <MudPaper Class="pa-10 text-center" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:18px;">
             <div style="font-size:3rem;">🧺</div>
-            <MudText Typo="Typo.h5" Class="mt-2 mb-2"><b>No bookings yet</b></MudText>
-            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">Your upcoming and past services will appear here.</MudText>
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/services">Explore services</MudButton>
+            <MudText Typo="Typo.h5" Class="mt-2 mb-2"><b>@(Session.IsProfessional ? "No jobs assigned yet" : "No bookings yet")</b></MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+                @(Session.IsProfessional ? "Once our team assigns a booking to you, it will show up here." : "Your upcoming and past services will appear here.")
+            </MudText>
+            @if (Session.IsProfessional)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/professional">Go to dashboard</MudButton>
+            }
+            else if (Session.IsCustomer)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/services">Explore services</MudButton>
+            }
         </MudPaper>
     }
     else
@@ -44,14 +62,20 @@
                                 <MudText Typo="Typo.h6" Class="mt-1"><b>@b.ServiceName</b></MudText>
                                 <MudText Typo="Typo.body2" Color="Color.Secondary">@b.ScheduledDate.ToString("dd MMM yyyy") at @b.ScheduledStartTime.ToString("hh:mm tt")</MudText>
                             </div>
-                            <MudChip T="string" Size="Size.Small" Color="@StatusColor(b.Status)">@b.Status</MudChip>
+                            <MudChip T="string" Size="Size.Small" Color="@StatusText.ChipColor(b.Status)">@StatusText.Label(b.Status)</MudChip>
                         </div>
                         <MudDivider Class="my-3" />
-                        <div class="d-flex align-center justify-space-between">
-                            <MudText Typo="Typo.subtitle1" Style="color:#5B3DF5;font-weight:700;">₹@b.TotalAmount.ToString("0.00")</MudText>
+                        <div class="d-flex align-center justify-space-between flex-wrap gap-2">
+                            <div>
+                                <MudText Typo="Typo.subtitle1" Style="color:#5B3DF5;font-weight:700;">₹@b.TotalAmount.ToString("0.00")</MudText>
+                                @if (b.ProfessionalEarningAmount.HasValue)
+                                {
+                                    <MudText Typo="Typo.caption" Style="color:#14876D;font-weight:600;">Payout: ₹@b.ProfessionalEarningAmount.Value.ToString("0.00")</MudText>
+                                }
+                            </div>
                             <div class="d-flex gap-2">
                                 <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" Href="@($"/bookings/{b.Id}")">View details</MudButton>
-                                @if (b.Status is "Pending" or "Confirmed" or "ProfessionalAssigned")
+                                @if (Session.IsCustomer && b.Status is "Pending" or "Confirmed" or "ProfessionalAssigned")
                                 {
                                     <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" OnClick="@(() => Cancel(b))">Cancel</MudButton>
                                 }
@@ -88,12 +112,4 @@
         }
         else Snackbar.Add(r.Message ?? "Could not cancel", Severity.Error);
     }
-
-    private static Color StatusColor(string status) => status switch
-    {
-        "JobCompleted" or "PaymentCompleted" or "Closed" => Color.Success,
-        "Cancelled" or "Rejected" or "Refunded" => Color.Error,
-        "Pending" or "RefundPending" => Color.Warning,
-        _ => Color.Primary
-    };
 }

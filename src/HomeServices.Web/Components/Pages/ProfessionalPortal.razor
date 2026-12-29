@@ -2,12 +2,23 @@
 @inject ApiClient Api
 @inject SessionState Session
 @inject ISnackbar Snackbar
+@inject IJSRuntime Js
+@inject NavigationManager Nav
 
 <PageTitle>Professional dashboard — SevaSetu</PageTitle>
 
 <MudContainer MaxWidth="MaxWidth.Large" Class="py-8">
-    <MudText Typo="Typo.h3" Class="mb-1"><b>Professional dashboard</b></MudText>
-    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-6">Manage your jobs, schedule, service areas and verification</MudText>
+    <div class="d-flex justify-space-between align-center flex-wrap gap-3 mb-1">
+        <MudText Typo="Typo.h3"><b>Professional dashboard</b></MudText>
+        @if (Session.IsProfessional && !loading)
+        {
+            <MudChip T="string" Color="@(isApproved ? Color.Success : Color.Warning)" Size="Size.Medium"
+                     Icon="@(isApproved ? Icons.Material.Filled.Verified : Icons.Material.Filled.HourglassTop)">
+                @(isApproved ? "Verified partner" : "Approval pending")
+            </MudChip>
+        }
+    </div>
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-5">Manage your jobs, schedule, service areas and verification</MudText>
 
     @if (!Session.IsProfessional)
     {
@@ -19,116 +30,363 @@
     }
     else
     {
-        @if (dash.ValueKind == JsonValueKind.Object && dash.TryGetProperty("stats", out var st))
+        @if (!string.IsNullOrWhiteSpace(loadError))
         {
-            <MudGrid Spacing="3" Class="mb-6">
-                <MudItem xs="6" md="3"><div class="stat-card"><MudText Typo="Typo.caption" Color="Color.Secondary">Total jobs</MudText><MudText Typo="Typo.h4"><b>@Num(st, "totalJobs")</b></MudText></div></MudItem>
-                <MudItem xs="6" md="3"><div class="stat-card"><MudText Typo="Typo.caption" Color="Color.Secondary">Completed</MudText><MudText Typo="Typo.h4"><b>@Num(st, "completed")</b></MudText></div></MudItem>
-                <MudItem xs="6" md="3"><div class="stat-card"><MudText Typo="Typo.caption" Color="Color.Secondary">Upcoming</MudText><MudText Typo="Typo.h4"><b>@Num(st, "upcoming")</b></MudText></div></MudItem>
-                <MudItem xs="6" md="3"><div class="stat-card"><MudText Typo="Typo.caption" Color="Color.Secondary">Earnings</MudText><MudText Typo="Typo.h4" Style="color:#5B3DF5;"><b>₹@Num(st, "earnings")</b></MudText></div></MudItem>
-            </MudGrid>
+            <MudAlert Severity="Severity.Warning" Class="mb-4" ShowCloseIcon="true" CloseIconClicked="@(() => loadError = null)">@loadError</MudAlert>
         }
 
-        <MudTabs Elevation="0" Rounded="true" Class="mb-4">
-            <MudTabPanel Text="Assigned jobs" />
-            <MudTabPanel Text="Availability" />
-            <MudTabPanel Text="Service areas" />
-            <MudTabPanel Text="KYC documents" />
-        </MudTabs>
+        @* KPI cards *@
+        <MudGrid Spacing="3" Class="mb-5">
+            <MudItem xs="6" md="3">
+                <div class="stat-card" style="cursor:pointer" @onclick="@(() => GoTab(1, "all"))">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Total jobs</MudText>
+                    <MudText Typo="Typo.h4"><b>@Num(stat, "totalJobs")</b></MudText>
+                </div>
+            </MudItem>
+            <MudItem xs="6" md="3">
+                <div class="stat-card" style="cursor:pointer" @onclick="@(() => GoTab(1, "completed"))">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Completed</MudText>
+                    <MudText Typo="Typo.h4" Style="color:#14876D;"><b>@Num(stat, "completed")</b></MudText>
+                </div>
+            </MudItem>
+            <MudItem xs="6" md="3">
+                <div class="stat-card" style="cursor:pointer" @onclick="@(() => GoTab(1, "active"))">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Upcoming / active</MudText>
+                    <MudText Typo="Typo.h4" Style="color:#5B3DF5;"><b>@Num(stat, "upcoming")</b></MudText>
+                </div>
+            </MudItem>
+            <MudItem xs="6" md="3">
+                <div class="stat-card">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Earnings (payout)</MudText>
+                    <MudText Typo="Typo.h4" Style="color:#5B3DF5;"><b>₹@EarningsText()</b></MudText>
+                </div>
+            </MudItem>
+        </MudGrid>
 
-        <MudGrid Spacing="4">
-            <MudItem xs="12" md="7">
-                <MudPaper Class="pa-5" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:16px;">
-                    <MudText Typo="Typo.h6" Class="mb-3"><b>Recent jobs</b></MudText>
-                    @if (recent.Count == 0)
+        <MudPaper Elevation="0" Style="border:1px solid #ECEAF7;border-radius:16px;overflow:hidden;" Class="pa-4">
+            <MudTabs ActivePanelIndex="activeTab" ActivePanelIndexChanged="OnTabChanged" Elevation="0" Rounded="true" ApplyEffectsToContainer="false" PanelClass="pt-5" Color="Color.Primary">
+                <MudTabPanel Text="Overview" Icon="@Icons.Material.Filled.Dashboard">
+                    <MudGrid Spacing="4">
+                        <MudItem xs="12" md="7">
+                            <div class="d-flex justify-space-between align-center mb-3">
+                                <MudText Typo="Typo.h6"><b>Recent jobs</b></MudText>
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" OnClick="@(() => GoTab(1))">View all jobs</MudButton>
+                            </div>
+                            @if (recent.Count == 0)
+                            {
+                                <MudAlert Severity="Severity.Info" Dense="true">No jobs assigned yet. Keep your status Online and add service areas so admin can assign you jobs.</MudAlert>
+                            }
+                            else
+                            {
+                                @foreach (var b in recent.Take(5))
+                                {
+                                    @JobCard(b)
+                                }
+                            }
+                        </MudItem>
+                        <MudItem xs="12" md="5">
+                            <MudPaper Class="pa-4 mb-4" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:14px;background:#FAF9FF;">
+                                <div class="d-flex justify-space-between align-center mb-2">
+                                    <MudText Typo="Typo.subtitle1"><b>KYC & verification</b></MudText>
+                                    <MudChip T="string" Size="Size.Small" Color="@StatusText.DocStatusColor(kycStatus)">@StatusText.DocStatusLabel(kycStatus)</MudChip>
+                                </div>
+                                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">@KycSummaryText()</MudText>
+                                <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Size="Size.Small" OnClick="@(() => GoTab(4))">
+                                    Open KYC documents
+                                </MudButton>
+                            </MudPaper>
+
+                            <MudPaper Class="pa-4 mb-4" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:14px;background:#FAF9FF;">
+                                <div class="d-flex justify-space-between align-center mb-2">
+                                    <MudText Typo="Typo.subtitle1"><b>Availability</b></MudText>
+                                    <MudChip T="string" Size="Size.Small" Color="@AvailabilityColor">@AvailabilityLabel</MudChip>
+                                </div>
+                                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">Rating: ★ @avgRating.ToString("0.00") (@reviewCount reviews) · @weekDays.Count(d => d.IsWorking) working days/week</MudText>
+                                <MudButton Variant="Variant.Outlined" Color="Color.Primary" FullWidth="true" Size="Size.Small" OnClick="@(() => GoTab(2))">
+                                    Edit schedule & status
+                                </MudButton>
+                            </MudPaper>
+
+                            <MudPaper Class="pa-4" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:14px;background:#FAF9FF;">
+                                <div class="d-flex justify-space-between align-center mb-2">
+                                    <MudText Typo="Typo.subtitle1"><b>Service areas</b></MudText>
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Primary">@serviceAreas.Count area(s)</MudChip>
+                                </div>
+                                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">@AreaSummaryText()</MudText>
+                                <MudButton Variant="Variant.Outlined" Color="Color.Primary" FullWidth="true" Size="Size.Small" OnClick="@(() => GoTab(3))">
+                                    Manage service areas
+                                </MudButton>
+                            </MudPaper>
+                        </MudItem>
+                    </MudGrid>
+                </MudTabPanel>
+
+                <MudTabPanel Text="Assigned jobs" Icon="@Icons.Material.Filled.WorkOutline">
+                    <div class="d-flex gap-2 flex-wrap align-center mb-4">
+                        <MudButton Size="Size.Small" Variant="@(jobFilter == "all" ? Variant.Filled : Variant.Outlined)" Color="Color.Primary" OnClick="@(() => jobFilter = "all")">All (@jobs.Count)</MudButton>
+                        <MudButton Size="Size.Small" Variant="@(jobFilter == "active" ? Variant.Filled : Variant.Outlined)" Color="Color.Primary" OnClick="@(() => jobFilter = "active")">Upcoming & active</MudButton>
+                        <MudButton Size="Size.Small" Variant="@(jobFilter == "completed" ? Variant.Filled : Variant.Outlined)" Color="Color.Primary" OnClick="@(() => jobFilter = "completed")">Completed</MudButton>
+                        <MudSpacer />
+                        <MudIconButton Icon="@Icons.Material.Filled.Refresh" Size="Size.Small" OnClick="RefreshJobsAsync" title="Refresh jobs" />
+                    </div>
+                    @if (!FilteredJobs.Any())
                     {
-                        <MudText Typo="Typo.body2" Color="Color.Secondary">No jobs assigned yet.</MudText>
+                        <MudAlert Severity="Severity.Info" Dense="true">No jobs in this filter. New assignments from admin will appear here.</MudAlert>
                     }
                     else
                     {
-                        @foreach (var b in recent)
+                        @foreach (var b in FilteredJobs)
                         {
-                            <div class="pa-3 mb-3" style="border:1px solid #ECEAF7;border-radius:12px;">
-                                <div class="d-flex justify-space-between align-center">
-                                    <div>
-                                        <MudText Typo="Typo.body1"><b>@b.ServiceName</b></MudText>
-                                        <MudText Typo="Typo.caption" Color="Color.Secondary">@b.BookingNumber · @b.ScheduledDate.ToString("dd MMM") @b.ScheduledStartTime.ToString("hh:mm tt") · @b.CityName</MudText>
+                            @JobCard(b)
+                        }
+                    }
+                </MudTabPanel>
+
+                <MudTabPanel Text="Availability" Icon="@Icons.Material.Filled.Schedule">
+                    <MudGrid Spacing="4">
+                        <MudItem xs="12" md="4">
+                            <MudText Typo="Typo.h6" Class="mb-2"><b>Current status</b></MudText>
+                            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">Choose whether customers can be matched with you right now.</MudText>
+                            <MudSelect T="string" @bind-Value="availabilityStatus" Label="Availability status" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-4">
+                                <MudSelectItem T="string" Value="@("Online")">Online — available for jobs</MudSelectItem>
+                                <MudSelectItem T="string" Value="@("Busy")">Busy — temporarily unavailable</MudSelectItem>
+                                <MudSelectItem T="string" Value="@("Offline")">Offline — not accepting jobs</MudSelectItem>
+                            </MudSelect>
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Disabled="savingAvailability" OnClick="SaveAvailability">
+                                @(savingAvailability ? "Saving…" : "Save availability")
+                            </MudButton>
+                        </MudItem>
+                        <MudItem xs="12" md="8">
+                            <MudText Typo="Typo.h6" Class="mb-2"><b>Weekly working hours</b></MudText>
+                            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">Toggle a day on/off and set your start and end time.</MudText>
+                            <div class="pa-3" style="border:1px solid #ECEAF7;border-radius:14px;">
+                                @foreach (var d in weekDays)
+                                {
+                                    <div class="d-flex align-center flex-wrap gap-3 py-2" style="border-bottom:1px solid #F3F1FB;">
+                                        <div style="min-width:170px;">
+                                            <MudSwitch T="bool" @bind-Value="d.IsWorking" Color="Color.Primary" Label="@d.Label" />
+                                        </div>
+                                        <div class="d-flex align-center gap-2 flex-wrap">
+                                            <input type="time" value="@d.Start" disabled="@(!d.IsWorking)"
+                                                   @onchange="@(e => d.Start = e.Value?.ToString() ?? d.Start)"
+                                                   class="pa-2" style="border:1px solid #D8D3F0;border-radius:8px;font:inherit;" />
+                                            <span>to</span>
+                                            <input type="time" value="@d.End" disabled="@(!d.IsWorking)"
+                                                   @onchange="@(e => d.End = e.Value?.ToString() ?? d.End)"
+                                                   class="pa-2" style="border:1px solid #D8D3F0;border-radius:8px;font:inherit;" />
+                                        </div>
                                     </div>
-                                    <MudChip T="string" Size="Size.Small" Color="Color.Primary">@b.Status</MudChip>
-                                </div>
-                                <div class="d-flex gap-2 mt-2 flex-wrap">
-                                    @foreach (var next in NextStatuses(b.Status))
-                                    {
-                                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Secondary"
-                                                   OnClick="@(() => UpdateJobStatus(b.Id, next))">@next</MudButton>
-                                    }
-                                    <MudButton Size="Size.Small" Variant="Variant.Text" Href="@($"/bookings/{b.Id}")">Details</MudButton>
-                                </div>
+                                }
                             </div>
-                        }
-                    }
-                </MudPaper>
-            </MudItem>
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-4" Disabled="savingAvailability" OnClick="SaveAvailability">
+                                @(savingAvailability ? "Saving…" : "Save weekly schedule")
+                            </MudButton>
+                        </MudItem>
+                    </MudGrid>
+                </MudTabPanel>
 
-            <MudItem xs="12" md="5">
-                <MudPaper Class="pa-5 mb-4" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:16px;">
-                    <MudText Typo="Typo.h6" Class="mb-3"><b>Availability status</b></MudText>
-                    <MudSelect T="string" @bind-Value="availabilityStatus" Label="Current status" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3">
-                        <MudSelectItem T="string" Value="@("Available")">Available</MudSelectItem>
-                        <MudSelectItem T="string" Value="@("Busy")">Busy</MudSelectItem>
-                        <MudSelectItem T="string" Value="@("Offline")">Offline</MudSelectItem>
-                    </MudSelect>
-                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mb-2">Weekly slots (9:00 – 18:00, Mon–Sat)</MudText>
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" OnClick="SaveAvailability">Save weekly schedule</MudButton>
-                </MudPaper>
-
-                <MudPaper Class="pa-5 mb-4" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:16px;">
-                    <MudText Typo="Typo.h6" Class="mb-3"><b>Add service area</b></MudText>
-                    <MudSelect T="Guid" @bind-Value="areaCityId" Label="City" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3">
-                        @foreach (var c in cities) { <MudSelectItem T="Guid" Value="@c.Id">@c.Name</MudSelectItem> }
-                    </MudSelect>
-                    <MudTextField T="string" @bind-Value="areaPincode" Label="Pincode (optional)" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" FullWidth="true" Class="mt-3" OnClick="AddArea">Add area</MudButton>
-                </MudPaper>
-
-                <MudPaper Class="pa-5" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:16px;">
-                    <MudText Typo="Typo.h6" Class="mb-3"><b>Verification (KYC)</b></MudText>
-                    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">Upload ID proof or certificate (PDF/JPG/PNG, max 5 MB). Files are stored privately and reviewed by admin.</MudText>
-                    <MudSelect T="string" @bind-Value="docType" Label="Document type" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3">
-                        <MudSelectItem T="string" Value="@("Aadhaar")">Aadhaar</MudSelectItem>
-                        <MudSelectItem T="string" Value="@("PAN")">PAN</MudSelectItem>
-                        <MudSelectItem T="string" Value="@("Trade License")">Trade License</MudSelectItem>
-                        <MudSelectItem T="string" Value="@("Experience Certificate")">Experience Certificate</MudSelectItem>
-                    </MudSelect>
-                    <InputFile OnChange="UploadDoc" accept=".pdf,.jpg,.jpeg,.png" />
-                    @if (docs.Count > 0)
-                    {
-                        <MudDivider Class="my-3" />
-                        @foreach (var d in docs)
-                        {
-                            <div class="d-flex justify-space-between py-1">
-                                <MudText Typo="Typo.caption">@d.Type · @d.FileName</MudText>
-                                <MudChip T="string" Size="Size.Small" Color="@(d.Status == "Approved" ? Color.Success : Color.Warning)">@d.Status</MudChip>
+                <MudTabPanel Text="Service areas" Icon="@Icons.Material.Filled.LocationOn">
+                    <MudGrid Spacing="4">
+                        <MudItem xs="12" md="7">
+                            <div class="d-flex justify-space-between align-center mb-3">
+                                <MudText Typo="Typo.h6"><b>Your service areas</b> (@serviceAreas.Count)</MudText>
+                                <MudIconButton Icon="@Icons.Material.Filled.Refresh" Size="Size.Small" OnClick="LoadServiceAreasAsync" title="Refresh areas" />
                             </div>
-                        }
-                    }
-                </MudPaper>
-            </MudItem>
-        </MudGrid>
+                            @if (serviceAreas.Count == 0)
+                            {
+                                <MudAlert Severity="Severity.Info" Dense="true">No service areas added yet. Add the cities and localities where you can serve customers.</MudAlert>
+                            }
+                            else
+                            {
+                                @foreach (var a in serviceAreas)
+                                {
+                                    <div class="pa-3 mb-2 d-flex justify-space-between align-center" style="border:1px solid #ECEAF7;border-radius:12px;">
+                                        <div>
+                                            <MudText Typo="Typo.body1"><b>@a.CityName</b>@(string.IsNullOrWhiteSpace(a.LocalityName) ? "" : $" · {a.LocalityName}")</MudText>
+                                            <MudText Typo="Typo.caption" Color="Color.Secondary">@(string.IsNullOrWhiteSpace(a.Pincode) ? "All pincodes in selected area" : $"Pincode {a.Pincode}")</MudText>
+                                        </div>
+                                        <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline" Color="Color.Error" Size="Size.Small"
+                                                       Disabled="savingArea" OnClick="@(() => RemoveArea(a))" aria-label="Remove area" />
+                                    </div>
+                                }
+                            }
+                        </MudItem>
+                        <MudItem xs="12" md="5">
+                            <MudPaper Class="pa-4" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:14px;background:#FAF9FF;">
+                                <MudText Typo="Typo.subtitle1" Class="mb-3"><b>Add service area</b></MudText>
+                                <MudSelect T="Guid" Value="areaCityId" Label="City" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3"
+                                           ValueChanged="OnAreaCityChanged">
+                                    @foreach (var c in cities) { <MudSelectItem T="Guid" Value="@c.Id">@c.Name</MudSelectItem> }
+                                </MudSelect>
+                                <MudSelect @key="areaCityId" T="Guid?" Value="areaLocalityId" Label="Locality (optional)" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3"
+                                           ValueChanged="OnAreaLocalityChanged">
+                                    <MudSelectItem T="Guid?" Value="@((Guid?)null)">All localities in city</MudSelectItem>
+                                    @foreach (var l in areaLocalities) { <MudSelectItem T="Guid?" Value="@((Guid?)l.Id)">@l.Name (@l.Pincode)</MudSelectItem> }
+                                </MudSelect>
+                                <MudTextField T="string" @bind-Value="areaPincode" Label="Pincode (optional)" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="6" />
+                                <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mt-4"
+                                           Disabled="savingArea || areaCityId == Guid.Empty" OnClick="AddArea">
+                                    @(savingArea ? "Saving…" : "Add service area")
+                                </MudButton>
+                            </MudPaper>
+                        </MudItem>
+                    </MudGrid>
+                </MudTabPanel>
+
+                <MudTabPanel Text="KYC documents" Icon="@Icons.Material.Filled.FactCheck">
+                    <MudAlert Severity="@KycSeverity" Variant="Variant.Outlined" Class="mb-4">
+                        <b>@KycHeadline()</b> — @KycSummaryText()
+                        <div class="mt-1">
+                            Account approval: <b>@(isApproved ? "Approved (you can receive jobs)" : "Pending admin approval")</b>
+                        </div>
+                    </MudAlert>
+
+                    <MudGrid Spacing="4">
+                        <MudItem xs="12" md="5">
+                            <MudPaper Class="pa-4" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:14px;background:#FAF9FF;">
+                                <MudText Typo="Typo.h6" Class="mb-1"><b>Upload document</b></MudText>
+                                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">Upload clear ID proof or certificates (PDF, JPG or PNG, max 5 MB).</MudText>
+                                <MudSelect T="string" @bind-Value="docType" Label="Document type" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3">
+                                    <MudSelectItem T="string" Value="@("Aadhaar")">Aadhaar</MudSelectItem>
+                                    <MudSelectItem T="string" Value="@("PAN")">PAN card</MudSelectItem>
+                                    <MudSelectItem T="string" Value="@("Trade License")">Trade License</MudSelectItem>
+                                    <MudSelectItem T="string" Value="@("Experience Certificate")">Experience Certificate</MudSelectItem>
+                                    <MudSelectItem T="string" Value="@("Address Proof")">Address Proof</MudSelectItem>
+                                    <MudSelectItem T="string" Value="@("Police Verification")">Police Verification</MudSelectItem>
+                                </MudSelect>
+
+                                <label style="display:block;border:2px dashed #CFC8F7;border-radius:12px;padding:20px;text-align:center;cursor:pointer;background:#fff;">
+                                    <InputFile OnChange="OnFileSelected" accept=".pdf,.jpg,.jpeg,.png" style="display:none;" />
+                                    <MudIcon Icon="@Icons.Material.Filled.CloudUpload" Color="Color.Primary" Size="Size.Large" />
+                                    <MudText Typo="Typo.body2" Class="mt-1"><b>Click to choose a file</b></MudText>
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary">PDF, JPG, JPEG, PNG up to 5 MB</MudText>
+                                </label>
+
+                                @if (selectedFile != null)
+                                {
+                                    <div class="d-flex align-center justify-space-between mt-3 pa-2" style="background:#fff;border-radius:8px;border:1px solid #ECEAF7;">
+                                        <div class="text-truncate" style="max-width:85%;">
+                                            <MudText Typo="Typo.body2"><b>@selectedFile.Name</b></MudText>
+                                            <MudText Typo="Typo.caption" Color="Color.Secondary">@FormatSize(selectedFile.Size)</MudText>
+                                        </div>
+                                        <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="@(() => selectedFile = null)" aria-label="Clear file" />
+                                    </div>
+                                }
+
+                                <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Size="Size.Large" Class="mt-4"
+                                           Disabled="selectedFile == null || uploadingDoc" OnClick="UploadSelectedDoc">
+                                    @(uploadingDoc ? "Uploading…" : "Upload for verification")
+                                </MudButton>
+                            </MudPaper>
+                        </MudItem>
+
+                        <MudItem xs="12" md="7">
+                            <div class="d-flex justify-space-between align-center mb-3">
+                                <MudText Typo="Typo.h6"><b>Uploaded documents</b> (@docs.Count)</MudText>
+                                <MudIconButton Icon="@Icons.Material.Filled.Refresh" Size="Size.Small" OnClick="LoadDocsAsync" title="Refresh documents" />
+                            </div>
+                            @if (docs.Count == 0)
+                            {
+                                <MudPaper Class="pa-8 text-center" Elevation="0" Style="border:1px dashed #D8D3F0;border-radius:14px;">
+                                    <MudIcon Icon="@Icons.Material.Filled.FolderOpen" Size="Size.Large" Color="Color.Secondary" />
+                                    <MudText Typo="Typo.body1" Class="mt-2"><b>No documents uploaded yet</b></MudText>
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary">Upload Aadhaar or PAN on the left to start verification.</MudText>
+                                </MudPaper>
+                            }
+                            else
+                            {
+                                @foreach (var d in docs)
+                                {
+                                    <MudPaper Class="pa-4 mb-3" Elevation="0" Style="border:1px solid #ECEAF7;border-radius:12px;">
+                                        <div class="d-flex justify-space-between align-start flex-wrap gap-2">
+                                            <div>
+                                                <MudText Typo="Typo.subtitle2"><b>@d.Type</b> <span style="color:#5D5A75;font-weight:400;">· @d.FileName</span></MudText>
+                                                <MudText Typo="Typo.caption" Color="Color.Secondary">@d.SizeText · Uploaded @d.UploadedOn</MudText>
+                                            </div>
+                                            <div class="d-flex align-center gap-2">
+                                                <MudChip T="string" Size="Size.Small" Color="@StatusText.DocStatusColor(d.Status)">@StatusText.DocStatusLabel(d.Status)</MudChip>
+                                                <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                                                           StartIcon="@Icons.Material.Filled.Visibility"
+                                                           OnClick="@(() => ViewDoc(d.Id, d.FileName, d.ContentType))">View</MudButton>
+                                            </div>
+                                        </div>
+                                        @if (!string.IsNullOrWhiteSpace(d.Notes) && d.Status == "Rejected")
+                                        {
+                                            <MudAlert Severity="Severity.Error" Dense="true" Class="mt-2">Reason: @d.Notes</MudAlert>
+                                        }
+                                        else if (!string.IsNullOrWhiteSpace(d.Notes))
+                                        {
+                                            <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-2">Note from reviewer: @d.Notes</MudText>
+                                        }
+                                    </MudPaper>
+                                }
+                            }
+                        </MudItem>
+                    </MudGrid>
+                </MudTabPanel>
+            </MudTabs>
+        </MudPaper>
     }
 </MudContainer>
 
 @code {
+    [SupplyParameterFromQuery(Name = "tab")] public string? TabParam { get; set; }
+
+    private int activeTab;
     private bool loading = true;
+    private bool savingAvailability, savingArea, uploadingDoc;
+    private Guid? busyJobId;
     private string? loadError;
-    private System.Text.Json.JsonElement dash;
+
+    private JsonElement stat;
     private List<BookingSummaryDto> recent = new();
+    private List<BookingSummaryDto> jobs = new();
+    private string jobFilter = "all";
+
+    private string kycStatus = "Pending";
+    private string availabilityStatus = "Offline";
+    private bool isApproved;
+    private decimal avgRating;
+    private int reviewCount;
+
     private List<CityDto> cities = new();
-    private List<(string Type, string FileName, string Status)> docs = new();
-    private string availabilityStatus = "Available";
+    private List<LocalityDto> areaLocalities = new();
     private Guid areaCityId;
-    private string? areaPincode;
+    private Guid? areaLocalityId;
+    private string areaPincode = "";
+
+    private List<ServiceAreaRow> serviceAreas = new();
+    private List<WeekDayRow> weekDays = new();
+
     private string docType = "Aadhaar";
+    private IBrowserFile? selectedFile;
+    private List<DocItem> docs = new();
+
+    private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
+
+    private record ServiceAreaRow(Guid Id, Guid CityId, string CityName, Guid? LocalityId, string? LocalityName, string? Pincode);
+    private record DocItem(Guid Id, string Type, string FileName, string Status, string? Notes, string SizeText, string UploadedOn, string ContentType);
+
+    private sealed class WeekDayRow
+    {
+        public string Day { get; set; } = "";
+        public string Label { get; set; } = "";
+        public bool IsWorking { get; set; }
+        public string Start { get; set; } = "09:00";
+        public string End { get; set; } = "18:00";
+    }
+
+    protected override void OnParametersSet()
+    {
+        activeTab = TabParam?.Trim().ToLowerInvariant() switch
+        {
+            "jobs" or "assigned-jobs" or "assigned jobs" => 1,
+            "availability" or "schedule" => 2,
+            "areas" or "service-areas" or "service areas" => 3,
+            "kyc" or "kyc-documents" or "kyc documents" or "documents" => 4,
+            _ => 0
+        };
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -138,103 +396,421 @@
             return;
         }
 
+        InitDefaultWeek();
         try
         {
-            var r = await Api.ProfessionalDashboard();
-            if (!r.Success)
-            {
-                loadError = r.Message ?? "Could not load professional dashboard. Please sign in again.";
-            }
-            else
-            {
-                dash = r.Data;
-                if (dash.ValueKind == JsonValueKind.Object && dash.TryGetProperty("recentJobs", out var jobs))
-                    recent = System.Text.Json.JsonSerializer.Deserialize<List<BookingSummaryDto>>(jobs.GetRawText(),
-                        new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)) ?? new();
-
-                if (dash.ValueKind == JsonValueKind.Object &&
-                    dash.TryGetProperty("profile", out var profile) &&
-                    profile.TryGetProperty("availabilityStatus", out var avail) &&
-                    avail.ValueKind == JsonValueKind.String)
-                {
-                    availabilityStatus = avail.GetString() ?? "Available";
-                }
-            }
-
+            await LoadDashboardAsync();
             var c = await Api.Cities();
             cities = c.Data ?? new();
-            areaCityId = cities.FirstOrDefault()?.Id ?? Guid.Empty;
-            await LoadDocs();
+            if (areaCityId == Guid.Empty)
+                areaCityId = cities.FirstOrDefault(ct => ct.Name == "Khammam")?.Id ?? cities.FirstOrDefault()?.Id ?? Guid.Empty;
+            if (areaCityId != Guid.Empty) await LoadAreaLocalities(areaCityId);
+            await LoadDocsAsync();
         }
         catch (Exception ex)
         {
-            loadError = "Failed to load dashboard: " + ex.Message;
+            loadError = "Could not load all dashboard data: " + ex.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void InitDefaultWeek()
+    {
+        weekDays = new()
+        {
+            new WeekDayRow { Day = "Monday", Label = "Monday", IsWorking = true },
+            new WeekDayRow { Day = "Tuesday", Label = "Tuesday", IsWorking = true },
+            new WeekDayRow { Day = "Wednesday", Label = "Wednesday", IsWorking = true },
+            new WeekDayRow { Day = "Thursday", Label = "Thursday", IsWorking = true },
+            new WeekDayRow { Day = "Friday", Label = "Friday", IsWorking = true },
+            new WeekDayRow { Day = "Saturday", Label = "Saturday", IsWorking = true },
+            new WeekDayRow { Day = "Sunday", Label = "Sunday", IsWorking = false },
+        };
+    }
+
+    private async Task LoadDashboardAsync()
+    {
+        var r = await Api.ProfessionalDashboard();
+        if (!r.Success)
+        {
+            loadError = r.Message ?? "Could not load professional dashboard. Please sign in again.";
+            return;
         }
 
-        loading = false;
+        var d = r.Data;
+        if (d.ValueKind == JsonValueKind.Object && d.TryGetProperty("stats", out var st)) stat = st;
+
+        if (d.TryGetProperty("recentJobs", out var rj) && rj.ValueKind == JsonValueKind.Array)
+            recent = JsonSerializer.Deserialize<List<BookingSummaryDto>>(rj.GetRawText(), JsonOpts) ?? new();
+
+        if (d.TryGetProperty("profile", out var p) && p.ValueKind == JsonValueKind.Object)
+        {
+            kycStatus = ReadEnumString(p, "kycStatus", "Pending");
+            availabilityStatus = ReadEnumString(p, "availabilityStatus", "Offline");
+            if (availabilityStatus == "Available") availabilityStatus = "Online";
+            isApproved = p.TryGetProperty("isApproved", out var ap) && ap.ValueKind == JsonValueKind.True;
+            avgRating = p.TryGetProperty("averageRating", out var ar) && ar.ValueKind == JsonValueKind.Number ? ar.GetDecimal() : 0m;
+            reviewCount = p.TryGetProperty("reviewCount", out var rc) && rc.ValueKind == JsonValueKind.Number ? rc.GetInt32() : 0;
+        }
+
+        if (d.TryGetProperty("availabilities", out var av) && av.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var slot in av.EnumerateArray())
+            {
+                var day = ReadEnumString(slot, "dayOfWeek", "");
+                var row = weekDays.FirstOrDefault(w => string.Equals(w.Day, day, StringComparison.OrdinalIgnoreCase));
+                if (row != null)
+                {
+                    row.IsWorking = slot.TryGetProperty("isAvailable", out var ia) && ia.ValueKind == JsonValueKind.True;
+                    row.Start = NormTime(Str(slot, "startTime"), row.Start);
+                    row.End = NormTime(Str(slot, "endTime"), row.End);
+                }
+            }
+        }
+
+        if (d.TryGetProperty("serviceAreas", out var sa))
+            serviceAreas = ParseAreas(sa);
+
+        // Full list of assigned jobs for the Assigned jobs tab (falls back to recentJobs).
+        var mj = await Api.MyBookings();
+        jobs = mj.Success && mj.Data != null && mj.Data.Count > 0 ? mj.Data : recent.ToList();
     }
 
-    private static string Num(System.Text.Json.JsonElement obj, string prop)
+    private static string Str(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+
+    private static string ReadEnumString(JsonElement e, string name, string fallback)
     {
-        if (!obj.TryGetProperty(prop, out var v) || v.ValueKind != System.Text.Json.JsonValueKind.Number) return "0";
-        // earnings comes back as decimal; counts come back as integers.
-        if (v.TryGetInt64(out var i)) return i.ToString();
-        if (v.TryGetDecimal(out var d)) return d.ToString("0.##");
-        return v.ToString();
+        if (!e.TryGetProperty(name, out var v)) return fallback;
+        if (v.ValueKind == JsonValueKind.String) return v.GetString() ?? fallback;
+        if (v.ValueKind == JsonValueKind.Number)
+        {
+            var n = v.GetInt32();
+            if (name == "availabilityStatus") return n switch { 0 => "Offline", 1 => "Online", 2 => "Busy", _ => fallback };
+            if (name is "kycStatus" or "status") return n switch { 0 => "Pending", 1 => "Submitted", 2 => "Approved", 3 => "Rejected", _ => fallback };
+            if (name == "dayOfWeek") return ((DayOfWeek)n).ToString();
+        }
+        return fallback;
     }
 
-    private static string[] NextStatuses(string status) => status switch
+    private static string NormTime(string raw, string fallback) =>
+        TimeOnly.TryParse(raw, out var t) ? t.ToString("HH:mm") : fallback;
+
+    private static List<ServiceAreaRow> ParseAreas(JsonElement arr)
     {
-        "ProfessionalAssigned" or "Confirmed" => new[] { "ProfessionalOnTheWay", "Arrived" },
-        "ProfessionalOnTheWay" => new[] { "Arrived", "JobStarted" },
-        "Arrived" => new[] { "JobStarted" },
-        "JobStarted" => new[] { "JobCompleted" },
-        _ => Array.Empty<string>()
+        var list = new List<ServiceAreaRow>();
+        if (arr.ValueKind != JsonValueKind.Array) return list;
+        foreach (var el in arr.EnumerateArray())
+        {
+            list.Add(new ServiceAreaRow(
+                el.GetProperty("id").GetGuid(),
+                el.GetProperty("cityId").GetGuid(),
+                Str(el, "cityName"),
+                el.TryGetProperty("localityId", out var lid) && lid.ValueKind == JsonValueKind.String ? lid.GetGuid() : null,
+                el.TryGetProperty("localityName", out var ln) && ln.ValueKind == JsonValueKind.String ? ln.GetString() : null,
+                el.TryGetProperty("pincode", out var pc) && pc.ValueKind == JsonValueKind.String ? pc.GetString() : null));
+        }
+        return list;
+    }
+
+    private async Task LoadServiceAreasAsync()
+    {
+        var r = await Api.MyServiceAreas();
+        if (r.Success) serviceAreas = ParseAreas(r.Data);
+    }
+
+    private async Task LoadDocsAsync()
+    {
+        docs = new();
+        var r = await Api.MyDocuments();
+        if (r.Success && r.Data.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var el in r.Data.EnumerateArray())
+            {
+                var size = el.TryGetProperty("sizeBytes", out var sb) && sb.ValueKind == JsonValueKind.Number ? sb.GetInt64() : 0;
+                var uploaded = el.TryGetProperty("createdAtUtc", out var cu) && cu.ValueKind == JsonValueKind.String
+                    ? cu.GetDateTime().ToLocalTime().ToString("dd MMM yyyy, hh:mm tt") : "";
+                docs.Add(new DocItem(
+                    el.GetProperty("id").GetGuid(),
+                    Str(el, "documentType"),
+                    Str(el, "fileName"),
+                    ReadEnumString(el, "status", "Submitted"),
+                    el.TryGetProperty("reviewNotes", out var rn) && rn.ValueKind == JsonValueKind.String ? rn.GetString() : null,
+                    FormatSize(size),
+                    uploaded,
+                    Str(el, "contentType")));
+            }
+        }
+    }
+
+    private async Task RefreshJobsAsync()
+    {
+        var r = await Api.ProfessionalDashboard();
+        if (r.Success)
+        {
+            if (r.Data.TryGetProperty("stats", out var st)) stat = st;
+            if (r.Data.TryGetProperty("recentJobs", out var rj) && rj.ValueKind == JsonValueKind.Array)
+                recent = JsonSerializer.Deserialize<List<BookingSummaryDto>>(rj.GetRawText(), JsonOpts) ?? new();
+        }
+        var mj = await Api.MyBookings();
+        if (mj.Success && mj.Data != null) jobs = mj.Data;
+    }
+
+    private IEnumerable<BookingSummaryDto> FilteredJobs
+    {
+        get
+        {
+            var filtered = jobFilter switch
+            {
+                "active" => jobs.Where(j => StatusText.IsActive(j.Status) || j.Status is "Pending"),
+                "completed" => jobs.Where(j => StatusText.IsCompleted(j.Status)),
+                _ => jobs
+            };
+            var active = filtered.Where(j => StatusText.IsActive(j.Status) || j.Status == "Pending")
+                .OrderBy(j => j.ScheduledDate).ThenBy(j => j.ScheduledStartTime);
+            var past = filtered.Where(j => !StatusText.IsActive(j.Status) && j.Status != "Pending")
+                .OrderByDescending(j => j.ScheduledDate).ThenByDescending(j => j.ScheduledStartTime);
+            return active.Concat(past);
+        }
+    }
+
+    private void OnTabChanged(int index)
+    {
+        activeTab = index;
+        var slug = TabSlug(index);
+        var target = slug == "overview" ? "/professional" : $"/professional?tab={slug}";
+        if (!Nav.Uri.Contains(slug) || slug == "overview")
+            Nav.NavigateTo(target, replace: true);
+    }
+
+    private void GoTab(int index, string? filter = null)
+    {
+        if (!string.IsNullOrWhiteSpace(filter)) jobFilter = filter;
+        OnTabChanged(index);
+        StateHasChanged();
+    }
+
+    private static string TabSlug(int index) => index switch
+    {
+        1 => "jobs",
+        2 => "availability",
+        3 => "areas",
+        4 => "kyc",
+        _ => "overview"
     };
+
+    private static string Num(JsonElement obj, string prop)
+    {
+        if (obj.ValueKind != JsonValueKind.Object || !obj.TryGetProperty(prop, out var v)) return "0";
+        if (v.ValueKind == JsonValueKind.Number)
+        {
+            if (v.TryGetInt64(out var i)) return i.ToString();
+            if (v.TryGetDecimal(out var d)) return d.ToString("0.##");
+        }
+        return "0";
+    }
+
+    private string EarningsText()
+    {
+        if (stat.ValueKind == JsonValueKind.Object && stat.TryGetProperty("earnings", out var v) && v.ValueKind == JsonValueKind.Number)
+            return v.GetDecimal().ToString("0.##");
+        return "0";
+    }
+
+    private string AvailabilityLabel => availabilityStatus switch
+    {
+        "Online" => "Online",
+        "Busy" => "Busy",
+        _ => "Offline"
+    };
+
+    private Color AvailabilityColor => availabilityStatus switch
+    {
+        "Online" => Color.Success,
+        "Busy" => Color.Warning,
+        _ => Color.Default
+    };
+
+    private Severity KycSeverity => kycStatus switch
+    {
+        "Approved" => Severity.Success,
+        "Rejected" => Severity.Error,
+        "Submitted" => Severity.Info,
+        _ => Severity.Warning
+    };
+
+    private string KycHeadline() => kycStatus switch
+    {
+        "Approved" => "KYC verified",
+        "Submitted" => "Documents under review",
+        "Rejected" => "KYC action needed",
+        _ => "KYC not submitted yet"
+    };
+
+    private string KycSummaryText() => kycStatus switch
+    {
+        "Approved" => "Your identity documents are verified. Keep your account details up to date.",
+        "Submitted" => "Our team is reviewing your uploaded documents. You will be notified once approved.",
+        "Rejected" => "One or more documents were rejected. Check the reason below and upload a clear copy.",
+        _ => "Upload Aadhaar, PAN or a certificate to complete your verification and unlock job assignments."
+    };
+
+    private string AreaSummaryText() =>
+        serviceAreas.Count == 0
+            ? "No service areas configured yet."
+            : string.Join(", ", serviceAreas.Select(a => a.CityName).Distinct().Take(4)) + (serviceAreas.Select(a => a.CityName).Distinct().Count() > 4 ? "…" : "");
+
+    private static string FormatSize(long bytes) => bytes >= 1024 * 1024 ? $"{bytes / 1024.0 / 1024.0:0.0} MB" : $"{Math.Max(1, bytes / 1024)} KB";
 
     private async Task UpdateJobStatus(Guid id, string status)
     {
+        if (busyJobId.HasValue) return;
+        busyJobId = id;
         var r = await Api.UpdateBookingStatus(id, status, "Updated by professional");
-        Snackbar.Add(r.Success ? $"Status updated to {status}" : r.Message ?? "Update failed", r.Success ? Severity.Success : Severity.Error);
-        if (r.Success)
-        {
-            var d = await Api.ProfessionalDashboard(); dash = d.Data;
-            if (dash.TryGetProperty("recentJobs", out var jobs))
-                recent = System.Text.Json.JsonSerializer.Deserialize<List<BookingSummaryDto>>(jobs.GetRawText(), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)) ?? new();
-        }
+        busyJobId = null;
+        Snackbar.Add(r.Success ? $"Updated: {StatusText.Label(status)}" : r.Message ?? "Status update failed",
+            r.Success ? Severity.Success : Severity.Error);
+        if (r.Success) await RefreshJobsAsync();
     }
 
     private async Task SaveAvailability()
     {
-        var slots = Enum.GetValues<DayOfWeek>().Where(d => d != DayOfWeek.Sunday)
-            .Select(d => new { dayOfWeek = d.ToString(), startTime = "09:00", endTime = "18:00", isAvailable = true }).ToList();
+        foreach (var d in weekDays.Where(w => w.IsWorking))
+        {
+            if (!TimeOnly.TryParse(d.Start, out var s) || !TimeOnly.TryParse(d.End, out var e) || s >= e)
+            {
+                Snackbar.Add($"Please enter a valid start and end time for {d.Label} (start must be before end).", Severity.Warning);
+                return;
+            }
+        }
+
+        savingAvailability = true;
+        var slots = weekDays.Select(d => new
+        {
+            dayOfWeek = d.Day,
+            startTime = (TimeOnly.TryParse(d.Start, out var t) ? t.ToString("HH:mm:ss") : "09:00:00"),
+            endTime = (TimeOnly.TryParse(d.End, out var t2) ? t2.ToString("HH:mm:ss") : "18:00:00"),
+            isAvailable = d.IsWorking
+        }).ToList();
         var r = await Api.SetAvailability(availabilityStatus, slots);
-        Snackbar.Add(r.Success ? "Availability saved" : r.Message ?? "Failed", r.Success ? Severity.Success : Severity.Error);
+        savingAvailability = false;
+        Snackbar.Add(r.Success ? "Availability & schedule saved" : r.Message ?? "Could not save availability",
+            r.Success ? Severity.Success : Severity.Error);
+    }
+
+    private async Task OnAreaCityChanged(Guid cityId)
+    {
+        areaCityId = cityId;
+        areaLocalityId = null;
+        areaPincode = "";
+        await LoadAreaLocalities(cityId);
+    }
+
+    private async Task LoadAreaLocalities(Guid cityId)
+    {
+        var r = await Api.Localities(cityId);
+        areaLocalities = r.Data ?? new();
+    }
+
+    private void OnAreaLocalityChanged(Guid? localityId)
+    {
+        areaLocalityId = localityId;
+        var match = areaLocalities.FirstOrDefault(l => l.Id == localityId);
+        if (match != null) areaPincode = match.Pincode ?? "";
     }
 
     private async Task AddArea()
     {
-        var r = await Api.AddServiceArea(areaCityId, null, areaPincode);
-        Snackbar.Add(r.Success ? "Service area added" : r.Message ?? "Failed", r.Success ? Severity.Success : Severity.Error);
+        if (areaCityId == Guid.Empty) { Snackbar.Add("Please select a city", Severity.Warning); return; }
+        if (!string.IsNullOrWhiteSpace(areaPincode) && (areaPincode.Trim().Length != 6 || !areaPincode.Trim().All(char.IsDigit)))
+        {
+            Snackbar.Add("Pincode must be 6 digits (or leave blank)", Severity.Warning);
+            return;
+        }
+
+        savingArea = true;
+        var r = await Api.AddServiceArea(areaCityId, areaLocalityId, string.IsNullOrWhiteSpace(areaPincode) ? null : areaPincode.Trim());
+        savingArea = false;
+        Snackbar.Add(r.Success ? "Service area added" : r.Message ?? "Could not add service area",
+            r.Success ? Severity.Success : Severity.Error);
+        if (r.Success)
+        {
+            areaPincode = "";
+            areaLocalityId = null;
+            await LoadServiceAreasAsync();
+        }
     }
 
-    private async Task UploadDoc(InputFileChangeEventArgs e)
+    private async Task RemoveArea(ServiceAreaRow area)
     {
-        var file = e.File;
-        var r = await Api.UploadDocument(docType, file);
-        Snackbar.Add(r.Success ? "Document uploaded for review" : r.Message ?? "Upload failed", r.Success ? Severity.Success : Severity.Error);
-        if (r.Success) await LoadDocs();
+        savingArea = true;
+        var r = await Api.DeleteServiceArea(area.Id);
+        savingArea = false;
+        Snackbar.Add(r.Success ? "Service area removed" : r.Message ?? "Could not remove area",
+            r.Success ? Severity.Success : Severity.Error);
+        if (r.Success) await LoadServiceAreasAsync();
     }
 
-    private async Task LoadDocs()
+    private void OnFileSelected(InputFileChangeEventArgs e) => selectedFile = e.File;
+
+    private async Task UploadSelectedDoc()
     {
-        docs = new();
-        var r = await Api.MyDocuments();
-        if (r.Success && r.Data.ValueKind == System.Text.Json.JsonValueKind.Array)
-            foreach (var el in r.Data.EnumerateArray())
-                docs.Add((
-                    el.GetProperty("documentType").GetString() ?? "",
-                    el.GetProperty("fileName").GetString() ?? "",
-                    el.GetProperty("status").GetString() ?? ""));
+        if (selectedFile == null) return;
+        if (selectedFile.Size > 5 * 1024 * 1024)
+        {
+            Snackbar.Add("File is larger than 5 MB. Please choose a smaller file.", Severity.Warning);
+            return;
+        }
+
+        uploadingDoc = true;
+        var r = await Api.UploadDocument(docType, selectedFile);
+        uploadingDoc = false;
+        Snackbar.Add(r.Success ? "Document uploaded — pending admin review" : r.Message ?? "Upload failed",
+            r.Success ? Severity.Success : Severity.Error);
+        if (r.Success)
+        {
+            selectedFile = null;
+            kycStatus = "Submitted";
+            await LoadDocsAsync();
+        }
     }
+
+    private async Task ViewDoc(Guid id, string fileName, string contentType)
+    {
+        var result = await Api.DownloadAsync($"api/v1/professionals/me/documents/{id}/download");
+        if (result == null) { Snackbar.Add("Could not open document. Please try again.", Severity.Error); return; }
+        await Js.InvokeVoidAsync("openFileBytes", fileName, string.IsNullOrWhiteSpace(contentType) ? result.Value.contentType : contentType, Convert.ToBase64String(result.Value.bytes));
+    }
+
+    private RenderFragment JobCard(BookingSummaryDto b) => @<div class="pa-4 mb-3" style="border:1px solid #ECEAF7;border-radius:14px;background:#fff;">
+        <div class="d-flex justify-space-between align-start flex-wrap gap-2">
+            <MudText Typo="Typo.subtitle1"><b>@(b.ServiceName ?? "Service")</b></MudText>
+            <MudChip T="string" Size="Size.Small" Color="@StatusText.ChipColor(b.Status)">@StatusText.Label(b.Status)</MudChip>
+        </div>
+        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-1">
+            @b.BookingNumber · @b.ScheduledDate.ToString("dd MMM yyyy") at @b.ScheduledStartTime.ToString("hh:mm tt") · @b.CityName
+        </MudText>
+        @if (b.ProfessionalEarningAmount.HasValue)
+        {
+            <MudText Typo="Typo.caption" Class="d-block mt-1" Style="color:#14876D;font-weight:600;">
+                Your payout: ₹@b.ProfessionalEarningAmount.Value.ToString("0.00")
+            </MudText>
+        }
+        <div class="d-flex gap-2 mt-3 flex-wrap align-center">
+            @foreach (var next in StatusText.NextActions(b.Status))
+            {
+                var action = next;
+                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary"
+                           Disabled="@(busyJobId == b.Id)" OnClick="@(() => UpdateJobStatus(b.Id, action.Status))">
+                    @action.Label
+                </MudButton>
+            }
+            <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" Href="@($"/bookings/{b.Id}")">
+                View details
+            </MudButton>
+        </div>
+    </div>;
 }
