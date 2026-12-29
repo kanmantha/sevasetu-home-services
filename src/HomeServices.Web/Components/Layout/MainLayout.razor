@@ -1,85 +1,161 @@
-@inherits LayoutComponentBase
+﻿@inherits LayoutComponentBase
 @inject ApiClient Api
 @inject SessionState Session
 @inject ISnackbar Snackbar
 @inject NavigationManager Nav
+@inject IJSRuntime Js
 @implements IDisposable
 
 <MudLayout>
-    <MudAppBar Elevation="0" Dense="false" Fixed="true" Style="border-bottom:1px solid #ECEAF7;background:#fff;">
-        <MudContainer MaxWidth="MaxWidth.Large" Class="d-flex align-center gap-4" Style="height:100%;">
-            <a href="/" class="brand d-flex align-center gap-2" style="text-decoration:none;color:#1B1833;">
+    <MudAppBar Elevation="0" Fixed="true" Style="border-bottom:1px solid #E7E4F5;background:rgba(255,255,255,.96);backdrop-filter:blur(10px);">
+        <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="d-flex align-center gap-3" Style="height:100%;">
+            <a href="/" class="brand d-flex align-center gap-2 mr-2" style="text-decoration:none;color:#1B1833;">
                 <span class="brand-mark">S</span>
                 <span class="brand-name">SevaSetu</span>
             </a>
 
             <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary"
-                       StartIcon="@Icons.Material.Filled.LocationOn" OnClick="OpenLocation">
+                       StartIcon="@Icons.Material.Filled.LocationOn" OnClick="OpenLocation" Class="d-none d-sm-flex">
                 @(Session.SelectedLocality != null ? Session.SelectedLocality.Name : Session.SelectedCity?.Name ?? "Select city")
             </MudButton>
 
+            <div class="nav-links d-none d-md-flex align-center">
+                <MudButton Variant="Variant.Text" Color="Color.Default" Href="/" Class="nav-link">Home</MudButton>
+                <MudButton Variant="Variant.Text" Color="Color.Default" Href="/services" Class="nav-link">Services</MudButton>
+                <MudButton Variant="Variant.Text" Color="Color.Default" Href="/bookings" Class="nav-link">My Bookings</MudButton>
+                <MudButton Variant="Variant.Text" Color="Color.Default" Href="/support" Class="nav-link">Support</MudButton>
+                <MudButton Variant="Variant.Text" Color="Color.Default" OnClick="GoDashboard" Class="nav-link">Dashboard</MudButton>
+                @if (Session.IsAdmin)
+                {
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" Href="/admin" Class="nav-link nav-link-accent">Admin Console</MudButton>
+                }
+                @if (Session.IsProfessional)
+                {
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" Href="/professional" Class="nav-link nav-link-accent">Pro Console</MudButton>
+                }
+            </div>
+
             <MudSpacer />
-            <MudNavLink Href="/services" Match="NavLinkMatch.Prefix" Class="d-none d-sm-flex">Services</MudNavLink>
-            <MudNavLink Href="/bookings" Match="NavLinkMatch.Prefix" Class="d-none d-sm-flex">My Bookings</MudNavLink>
-            <MudNavLink Href="/support" Match="NavLinkMatch.Prefix" Class="d-none d-sm-flex">Support</MudNavLink>
 
-            @if (Session.IsAdmin)
-            {
-                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" Href="/admin">Admin</MudButton>
-            }
-            else if (Session.IsProfessional)
-            {
-                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" Href="/professional">Pro Dashboard</MudButton>
-            }
-
-            <MudIconButton Icon="@Icons.Material.Filled.ShoppingBag" Color="Color.Default" Href="/checkout" aria-label="Cart" />
+            <MudIconButton Icon="@Icons.Material.Outlined.ShoppingBag" Color="Color.Default" Href="/checkout" aria-label="Cart" />
             @if (Session.Cart.Count > 0)
             {
-                <MudBadge Content="Session.Cart.Count" Color="Color.Primary" Overlap="true" Class="ml-n6 mr-2">
-                    <span style="width:20px"></span>
-                </MudBadge>
+                <span class="cart-count">@Session.Cart.Count</span>
             }
+
             @if (Session.IsAuthenticated)
             {
-                <MudIconButton Icon="@Icons.Material.Filled.Notifications" Color="Color.Default" OnClick="OpenNotifications" aria-label="Notifications" />
-                <MudMenu Label="@(Session.User?.FullName?.Split(' ')[0] ?? "Account")" Variant="Variant.Text" Color="Color.Primary" AnchorOrigin="Origin.BottomRight">
-                    <MudMenuItem Href="/account">Profile &amp; addresses</MudMenuItem>
-                    <MudMenuItem Href="/bookings">My Bookings</MudMenuItem>
-                    <MudMenuItem Href="/support">Support</MudMenuItem>
-                    <MudMenuItem OnClick="Logout">Logout</MudMenuItem>
+                <MudIconButton Icon="@Icons.Material.Outlined.Notifications" Color="Color.Default" OnClick="OpenNotifications" aria-label="Notifications" />
+                <MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Variant="Variant.Text">
+                    <ActivatorContent>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" EndIcon="@Icons.Material.Filled.KeyboardArrowDown" Class="ml-1">
+                            @(Session.User?.FullName?.Split(' ')[0] ?? "Account")
+                        </MudButton>
+                    </ActivatorContent>
+                    <ChildContent>
+                        <MudMenuItem Href="/account" Icon="@Icons.Material.Outlined.Person">Profile &amp; addresses</MudMenuItem>
+                        <MudMenuItem Href="/bookings" Icon="@Icons.Material.Outlined.CalendarMonth">My bookings</MudMenuItem>
+                        @if (Session.IsAdmin)
+                        {
+                            <MudMenuItem Href="/admin" Icon="@Icons.Material.Outlined.Dashboard">Admin dashboard</MudMenuItem>
+                        }
+                        @if (Session.IsProfessional)
+                        {
+                            <MudMenuItem Href="/professional" Icon="@Icons.Material.Outlined.Handyman">Professional dashboard</MudMenuItem>
+                        }
+                        <MudMenuItem Href="/support" Icon="@Icons.Material.Outlined.SupportAgent">Support</MudMenuItem>
+                        <MudDivider />
+                        <MudMenuItem OnClick="Logout" Icon="@Icons.Material.Outlined.Logout">Logout</MudMenuItem>
+                    </ChildContent>
                 </MudMenu>
             }
             else
             {
-                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" Href="/login">Login / Sign up</MudButton>
+                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" Href="/login" Class="ml-1">Login / Sign up</MudButton>
             }
+
+            <MudMenu Icon="@Icons.Material.Filled.Menu" Color="Color.Default" Class="d-md-none" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+                <MudMenuItem Href="/">Home</MudMenuItem>
+                <MudMenuItem Href="/services">Services</MudMenuItem>
+                <MudMenuItem Href="/bookings">My Bookings</MudMenuItem>
+                <MudMenuItem Href="/checkout">Cart / Checkout</MudMenuItem>
+                <MudMenuItem Href="/support">Support</MudMenuItem>
+                <MudMenuItem Href="/account">My account</MudMenuItem>
+                @if (Session.IsAdmin) { <MudMenuItem Href="/admin">Admin dashboard</MudMenuItem> }
+                @if (Session.IsProfessional) { <MudMenuItem Href="/professional">Professional dashboard</MudMenuItem> }
+                @if (Session.IsAuthenticated) { <MudMenuItem OnClick="Logout">Logout</MudMenuItem> }
+                else { <MudMenuItem Href="/login">Login / Sign up</MudMenuItem> }
+            </MudMenu>
         </MudContainer>
     </MudAppBar>
 
     <MudMainContent>
-        <div style="padding-top:64px;min-height:calc(100vh - 180px);">
-            @Body
+        <div class="app-main">
+            <div class="subnav">
+                <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="d-flex align-center gap-2 py-2">
+                    <MudTooltip Text="Go back">
+                        <MudIconButton Icon="@Icons.Material.Outlined.ArrowBack" Size="Size.Small" OnClick="GoBack" />
+                    </MudTooltip>
+                    <MudTooltip Text="Go forward">
+                        <MudIconButton Icon="@Icons.Material.Outlined.ArrowForward" Size="Size.Small" OnClick="GoForward" />
+                    </MudTooltip>
+                    <MudDivider Vertical="true" FlexItem="true" Class="mx-1 my-1" />
+                    <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Outlined.Dashboard" Color="Color.Primary" OnClick="GoDashboard">Dashboard</MudButton>
+                    <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Outlined.Home" OnClick="@(() => Nav.NavigateTo("/"))" Class="d-none d-sm-inline-flex">Home</MudButton>
+                    <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Outlined.MiscellaneousServices" OnClick="@(() => Nav.NavigateTo("/services"))" Class="d-none d-sm-inline-flex">Services</MudButton>
+                    <MudSpacer />
+                    <div class="d-flex align-center gap-2 subnav-meta">
+                        <MudIcon Icon="@Icons.Material.Filled.VerifiedUser" Size="Size.Small" Style="color:#2CC6A8;" />
+                        <span>Trusted professionals · Secure bookings</span>
+                    </div>
+                </MudContainer>
+            </div>
+
+            <div class="page-body">
+                @Body
+            </div>
         </div>
+
         <footer class="site-footer">
-            <MudContainer MaxWidth="MaxWidth.Large" Class="py-8">
+            <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="py-10">
                 <MudGrid Spacing="4">
-                    <MudItem xs="12" sm="4">
-                        <div class="d-flex align-center gap-2 mb-2"><span class="brand-mark">S</span><strong class="brand-name">SevaSetu</strong></div>
-                        <MudText Typo="Typo.body2" Color="Color.Secondary">Verified local professionals for a cleaner, safer home. Serving Khammam, Warangal and Telangana.</MudText>
+                    <MudItem xs="12" md="4">
+                        <div class="d-flex align-center gap-2 mb-3"><span class="brand-mark">S</span><strong class="brand-name">SevaSetu</strong></div>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary" Style="max-width:340px; line-height:1.7;">
+                            A reliable home-services marketplace connecting households with verified local professionals across Telangana.
+                        </MudText>
+                        <div class="d-flex gap-2 mt-4 flex-wrap">
+                            <span class="trust-pill">Verified pros</span>
+                            <span class="trust-pill">Transparent pricing</span>
+                            <span class="trust-pill">Secure support</span>
+                        </div>
                     </MudItem>
-                    <MudItem xs="6" sm="4">
-                        <MudText Typo="Typo.subtitle1" Class="mb-2"><b>Explore</b></MudText>
-                        <MudLink Href="/services" Typo="Typo.body2" Class="d-block mb-1">All services</MudLink>
-                        <MudLink Href="/professional" Typo="Typo.body2" Class="d-block mb-1">Become a professional</MudLink>
-                        <MudLink Href="/support" Typo="Typo.body2" Class="d-block">Help &amp; support</MudLink>
+                    <MudItem xs="6" md="2">
+                        <MudText Typo="Typo.subtitle2" Class="mb-3 footer-heading">Company</MudText>
+                        <MudLink Href="/" Typo="Typo.body2" Class="footer-link">Home</MudLink>
+                        <MudLink Href="/services" Typo="Typo.body2" Class="footer-link">Services</MudLink>
+                        <MudLink Href="/support" Typo="Typo.body2" Class="footer-link">Help &amp; support</MudLink>
                     </MudItem>
-                    <MudItem xs="6" sm="4">
-                        <MudText Typo="Typo.subtitle1" Class="mb-2"><b>Contact</b></MudText>
-                        <MudText Typo="Typo.body2" Color="Color.Secondary">support@sevasetu.local<br/>Mon–Sat, 9 AM – 7 PM IST</MudText>
+                    <MudItem xs="6" md="3">
+                        <MudText Typo="Typo.subtitle2" Class="mb-3 footer-heading">For users</MudText>
+                        <MudLink Href="/bookings" Typo="Typo.body2" Class="footer-link">My bookings</MudLink>
+                        <MudLink Href="/account" Typo="Typo.body2" Class="footer-link">My account</MudLink>
+                        <MudLink Href="/checkout" Typo="Typo.body2" Class="footer-link">Cart &amp; checkout</MudLink>
+                        <MudLink Href="/professional" Typo="Typo.body2" Class="footer-link">Professional dashboard</MudLink>
+                        <MudLink Href="/admin" Typo="Typo.body2" Class="footer-link">Admin dashboard</MudLink>
+                    </MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudText Typo="Typo.subtitle2" Class="mb-3 footer-heading">Contact</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-1">support@sevasetu.local</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">Mon–Sat, 9:00 AM – 7:00 PM IST</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Serving Khammam, Warangal, Hanamkonda, Karimnagar, Nizamabad, Suryapet, Mahabubabad &amp; Kothagudem.</MudText>
                     </MudItem>
                 </MudGrid>
-                <MudDivider Class="my-4" />
-                <MudText Typo="Typo.caption" Color="Color.Secondary">© @DateTime.UtcNow.Year SevaSetu. Original brand &amp; content. Service availability varies by locality.</MudText>
+                <MudDivider Class="my-5" />
+                <div class="d-flex justify-space-between align-center flex-wrap gap-2">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">© @DateTime.UtcNow.Year SevaSetu. Original brand &amp; content.</MudText>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Built for reliable, transparent home services.</MudText>
+                </div>
             </MudContainer>
         </footer>
     </MudMainContent>
@@ -89,6 +165,8 @@
     protected override void OnInitialized() => Session.Changed += OnChanged;
     public void Dispose() => Session.Changed -= OnChanged;
     private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    [Inject] private IDialogService DialogService { get; set; } = default!;
 
     private async Task OpenLocation()
     {
@@ -119,8 +197,6 @@
         }
     }
 
-    [Inject] private IDialogService DialogService { get; set; } = default!;
-
     private async Task OpenNotifications()
     {
         var r = await Api.Notifications();
@@ -131,6 +207,16 @@
         await Api.MarkNotificationsRead(all: true);
     }
 
+    private async Task GoBack() => await Js.InvokeVoidAsync("navBack");
+    private async Task GoForward() => await Js.InvokeVoidAsync("navForward");
+
+    private void GoDashboard()
+    {
+        if (Session.IsAdmin) { Nav.NavigateTo("/admin"); return; }
+        if (Session.IsProfessional) { Nav.NavigateTo("/professional"); return; }
+        Nav.NavigateTo("/account");
+    }
+
     private void Logout()
     {
         Api.Logout();
@@ -138,3 +224,6 @@
         Nav.NavigateTo("/");
     }
 }
+
+
+

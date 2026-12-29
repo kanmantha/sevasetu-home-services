@@ -1,4 +1,4 @@
-window.downloadBytes = (fileName, contentType, base64) => {
+﻿window.downloadBytes = (fileName, contentType, base64) => {
     const binary = atob(base64);
     const len = binary.length;
     const bytes = new Uint8Array(len);
@@ -13,3 +13,5 @@ window.downloadBytes = (fileName, contentType, base64) => {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
+window.navBack = () => history.back();
+window.navForward = () => history.forward();
